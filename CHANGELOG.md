@@ -1,0 +1,82 @@
+# Changelog
+
+[README](README.md) · [Deutsch](README.de.md) · [Build guide](BUILDING.md)
+
+This file records the development history of DailCo, consolidated from the original project README. Older entries describe the behaviour of those versions, not necessarily the current interface. Versions and features are not a statement that a public release is available.
+
+## 0.9.0
+
+- Unified calendar: retired the separate waste-collection card, migrating earlier selected Android calendars into the general calendar without deleting or modifying the underlying calendars.
+- Added configurable HTTPS iCalendar subscriptions alongside Android system calendars. Supports up to 20 subscriptions, individual names and colours, offline cache of the last valid snapshot, editing, enabling/disabling and removal. A response is limited to 2 MB. `webcal://` addresses are normalised to HTTPS.
+- iCalendar parsing includes all-day events, UTC/local/IANA time zones, event durations, common recurrence rules, exceptions and individual recurrence overrides. Some advanced recurrence rules are incomplete; the app marks incomplete results rather than silently claiming full support.
+- Separated private iCalendar configuration from normal JSON exports; it is included in encrypted complete backups. Existing private subscriptions are retained during a normal settings import on the same device.
+- Made automatic scrolling when marking shopping items or completing tasks optional (off by default); changing search/sort can still deliberately return to the start.
+- Added configurable shopping list height (180–720 dp). Task deletion no longer requires a confirmation dialog and offers a time-limited undo. The existing confirmation behaviour for other lists remains.
+- Collapsed dashboard cards now show key information where available, while completely disabled modules stay hidden.
+- Extended the horizontal weather forecast to 36 hours, including weekday and time. The current weather view shows remaining-day rain probability and wind on separate lines.
+- Added a calendar colour picker and moved the project description into the settings' About section, in both languages.
+- Settings schema 9 preserves existing schemas 1–8. New backups may require this or a later app version. Update with the same signing key and make a backup first.
+- Local development checks: 40 unit tests were reported passing on the 0.9.0 Android Studio development state. Additional device and provider compatibility testing remains necessary.
+
+## 0.8.0
+
+- Added independently collapsible dashboard cards, persistent collapse states and individually configurable card colours.
+- Added separate search fields for tasks, shopping lists and notes; improved list actions and internal scrolling.
+- Introduced up to 200 multi-line notes, each with up to 2,500 characters, including editing, search and complete backup support.
+- Added optional second weather location, switching between locations, separate hourly/weekly forecast controls and remaining-day precipitation information.
+- Added commute icon choices (walking, cycling, scooter, motorcycle); the selection affects appearance, not the forecast calculation.
+- Added global newest-first or provider-grouped news ordering, with dates when available.
+- Improved Bitcoin chart labels and added selectable points with exact closing values and dates.
+- Added the calendar action for opening an installed calendar editor without requesting Calendar Provider write access.
+- Added optional password-encrypted `.dailco` complete backup including saved IMAP credentials; AES-256-GCM and PBKDF2-HMAC-SHA256 with 600,000 iterations. Standard JSON and CSV were retained.
+- Introduced schema 8 and migration from earlier settings backups.
+
+## 0.7.1
+
+- Added CSV import/export for shopping and to-do lists alongside JSON, suitable for editing in spreadsheet software.
+- CSV export uses UTF-8 with BOM, semicolons, quoted text and CRLF line separators. Protects text from unintended spreadsheet formula interpretation; import reverses the application's protection.
+- CSV import accepts supported alternate delimiters, English/German headers, reordered columns and different line endings, and validates content and size before replacement.
+- Included CSV examples; JSON remains available for preserving list-specific settings and empty categories.
+
+## 0.7.0
+
+- Improved shopping item editing, priority grouping, scrolling and category selection.
+- Added up to 50 user-defined shopping categories and optional alphabetical sorting, while retaining up to 500 shopping items and 200 tasks.
+- Added independent JSON import/export for shopping and to-do lists, validating files before replacing the selected list.
+- Added explanatory information dialogs instead of lengthy descriptions inside dashboard cards.
+- Added configurable calendar preview periods of 1, 3, 7, 14 or 30 days.
+
+## 0.6.0
+
+- Added custom HSL colour controls with preview, separate background/card and text colours, and contrast checks.
+- Introduced shopping list with independent scrolling and priority marking, initially supporting up to 500 items.
+- Added individual commute durations, arrival times, and hourly precipitation checks across the planned journey period. This remains a location forecast, not a route forecast.
+- Removed fixed on-screen shortcut navigation, leaving Android system navigation intact.
+
+## 0.5.0
+
+- Added a toggle for the seven-day weather forecast.
+- Grouped news by source and added an independently scrollable news area.
+- Introduced settings categories and earlier forms of configurable appearance.
+- Added on-screen dashboard navigation shortcuts (removed in 0.6.0).
+
+## 0.4.0
+
+- Added per-feed RSS/Atom article limits and keyword/exclusion filtering.
+- Extended commute weather to four selectable days.
+- Added seven-day weather forecast with daily minimum/maximum temperatures, weather description and precipitation values.
+- Shared and cached weather data across weather modules, taking the selected location's time zone into account.
+
+## 0.3.0
+
+- Improved task deletion controls and added time-of-day greetings.
+- Added configurable module refresh intervals for active modules while the app is in the foreground.
+- Introduced read-only IMAP email overview (up to 10 accounts), unread counts when available, recent messages and text previews.
+- Required TLS and server identity verification, and encrypted locally saved mail account credentials via Android Keystore. No mail sending, deletion or OAuth2 support.
+
+## 0.2.0
+
+- Refined waste-collection calendar labels (the separate card was later retired in 0.9.0).
+- Added sunrise/sunset and clearer weather timestamps.
+- Extended Bitcoin chart periods and historical candles, flagging insufficient history.
+- Added the local to-do list, including editing, completion, deletion, module placement and backup support.
