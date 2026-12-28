@@ -1,0 +1,11 @@
+{
+  "format": "DailCo-shopping",
+  "schema": 1,
+  "categories": ["Lebensmittel trocken", "Gemüse/Obst"],
+  "alphabetical": true,
+  "items": [
+    {"title": "500 g Nudeln", "category": "Lebensmittel trocken", "prioritized": false},
+    {"title": "Äpfel", "category": "Gemüse/Obst", "prioritized": true},
+    {"title": "Spülmittel", "category": "", "prioritized": false}
+  ]
+}

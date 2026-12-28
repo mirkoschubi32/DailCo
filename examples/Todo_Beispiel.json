@@ -1,0 +1,8 @@
+{
+  "format": "DailCo-todo",
+  "schema": 1,
+  "items": [
+    {"title": "Autowaschen", "completed": false},
+    {"title": "Einkauf planen", "completed": true}
+  ]
+}

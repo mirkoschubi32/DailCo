@@ -1,0 +1,1323 @@
+package de.dailco.app
+
+import android.Manifest
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Bundle
+import android.provider.CalendarContract
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.background
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.luminance
+import androidx.core.view.WindowCompat
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.platform.LocalContext
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.ensureActive
+import kotlin.coroutines.coroutineContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import kotlinx.coroutines.withContext
+import java.time.*
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+import java.text.NumberFormat
+import kotlin.math.roundToInt
+import java.io.ByteArrayOutputStream
+
+internal fun Settings.tr(de: String,en: String) = if(language=="de") de else en
+internal fun Settings.locale() = if(language=="de") Locale.GERMANY else Locale.UK
+private fun Settings.moduleName(m: Module) = tr(m.de,m.en)
+private val teal=Color(0xFF176B61)
+private val lightColors=lightColorScheme(primary=teal,onPrimary=Color.White,primaryContainer=Color(0xFFC9E9DF),onPrimaryContainer=Color(0xFF103A34),background=Color(0xFFF4F7F5),surface=Color(0xFFFFFFFF),surfaceVariant=Color(0xFFE7EEEA),onSurfaceVariant=Color(0xFF40554D))
+private val darkColors=darkColorScheme(primary=Color(0xFF8DD9C5),onPrimary=Color(0xFF00382D),primaryContainer=Color(0xFF19574A),onPrimaryContainer=Color(0xFFD4F7EB),background=Color(0xFF101B19),surface=Color(0xFF192825),surfaceVariant=Color(0xFF293C37),onSurfaceVariant=Color(0xFFB8CEC6))
+private enum class SettingsSection(val de:String,val en:String) {
+    GENERAL("Allgemein","General"),
+    APPEARANCE("Darstellung","Appearance"),
+    REFRESH("Aktualisierung","Refresh"),
+    DASHBOARD("Dashboard","Dashboard"),
+    WEATHER("Wetter & Pendeln","Weather & commute"),
+    CALENDAR("Kalender","Calendars"),
+    LISTS("Listen","Lists"),
+    BITCOIN("Bitcoin","Bitcoin"),
+    NEWS("Nachrichten","News"),
+    MAIL("E-Mail","Email"),
+    BACKUP("Datensicherung","Backup"),
+    ABOUT("Über die App","About")
+}
+private data class Load<T>(val data: T?=null,val running:Boolean=false,val error:String?=null)
+
+class MainActivity: ComponentActivity() {
+    private var resumeCount by mutableIntStateOf(0)
+    private var foreground by mutableStateOf(false)
+    override fun onStart() { super.onStart(); foreground=true }
+    override fun onStop() { foreground=false; super.onStop() }
+    override fun onResume() { super.onResume(); resumeCount++ }
+    override fun onCreate(savedInstanceState:Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        val store=SettingsStore(this)
+        val repo=DataRepository(this)
+        val mailStore=MailAccountStore(this)
+        val mailRepo=MailRepository()
+        setContent { DailCo(store,repo,mailStore,mailRepo,resumeCount,foreground) }
+    }
+}
+
+@Composable
+private fun DailCo(store:SettingsStore,repo:DataRepository,mailStore:MailAccountStore,mailRepo:MailRepository,resumeCount:Int,foreground:Boolean) {
+    val context=LocalContext.current
+    var settings by remember { mutableStateOf(store.read()) }
+    var editing by remember { mutableStateOf(false) }
+    var section by remember { mutableStateOf<SettingsSection?>(null) }
+    var draft by remember { mutableStateOf(settings) }
+    var notice by remember { mutableStateOf<String?>(null) }
+    var pendingImport by remember { mutableStateOf<Settings?>(null) }
+    var exportPasswordDialog by remember{mutableStateOf(false)}
+    var encryptedInput by remember{mutableStateOf<String?>(null)}
+    var encryptedOutput by remember{mutableStateOf<String?>(null)}
+    var fullImport by remember{mutableStateOf<FullBackup?>(null)}
+    var cryptoBusy by remember{mutableStateOf(false)}
+    var pendingListImport by remember { mutableStateOf<ListImport?>(null) }
+    var backupKindName by rememberSaveable { mutableStateOf(BackupKind.ALL.name) }
+    var backupFormatName by rememberSaveable { mutableStateOf(BackupFormat.JSON.name) }
+    var todoDialog by remember { mutableStateOf<Todo?>(null) }
+    val snackbar=remember { SnackbarHostState() }
+    var refresh by remember { mutableIntStateOf(0) }
+    var calendarPermission by remember { mutableStateOf(context.checkSelfPermission(Manifest.permission.READ_CALENDAR)==PackageManager.PERMISSION_GRANTED) }
+    val scope=rememberCoroutineScope()
+    val initialAccounts=remember { runCatching { mailStore.read() } }
+    var accounts by remember { mutableStateOf(initialAccounts.getOrDefault(emptyList())) }
+    val mailStoreFailed=initialAccounts.isFailure
+    var selectedMail by remember { mutableStateOf<Pair<MailAccount,MailHeader>?>(null) }
+    var now by remember { mutableStateOf(ZonedDateTime.now()) }
+    LaunchedEffect(foreground,resumeCount) {
+        if(!foreground) return@LaunchedEffect
+        while(true) {
+            now=ZonedDateTime.now()
+            delay(60_000L-Math.floorMod(System.currentTimeMillis(),60_000L))
+        }
+    }
+    fun saveAccounts(newAccounts:List<MailAccount>): Boolean {
+        return try {
+            check(!mailStoreFailed)
+            mailStore.write(newAccounts)
+            accounts=newAccounts
+            true
+        } catch (_:Exception) {
+            notice=settings.tr("E-Mail-Konten konnten nicht sicher gespeichert werden.","Could not securely save email accounts.")
+            false
+        }
+    }
+    LaunchedEffect(resumeCount) {
+        calendarPermission=context.checkSelfPermission(Manifest.permission.READ_CALENDAR)==PackageManager.PERMISSION_GRANTED
+    }
+    val requestCalendar=rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { calendarPermission=it; refresh++ }
+    fun save(s:Settings):Boolean {
+        return try {
+            val oldUrls=settings.calendarSubscriptions.map{it.url}.toSet()
+            store.write(s); settings=s
+            (oldUrls-s.calendarSubscriptions.map{it.url}.toSet()).forEach{runCatching{repo.clearCalendarCache(it)}}
+            true
+        }
+        catch(e:Exception) { notice=e.message ?: "Save failed"; false }
+    }
+    fun deleteTodo(todo:Todo):Boolean {
+        val index=settings.todos.indexOfFirst{it.id==todo.id}
+        if(index<0)return false
+        if(!save(settings.copy(todos=settings.todos.filterNot{it.id==todo.id})))return false
+        scope.launch{
+            val result=snackbar.showSnackbar(settings.tr("Aufgabe gelöscht","Task deleted"),settings.tr("Rückgängig","Undo"),withDismissAction=true,duration=SnackbarDuration.Long)
+            if(result==SnackbarResult.ActionPerformed&&settings.todos.none{it.id==todo.id}&&settings.todos.size<200){
+                val items=settings.todos.toMutableList().apply{add(index.coerceAtMost(size),todo)}
+                save(settings.copy(todos=items))
+            }
+        }
+        return true
+    }
+    fun writePayload(uri:Uri?,snapshot:String?) {
+        if(uri==null||snapshot==null)return
+        scope.launch {
+            try {
+                withContext(Dispatchers.IO){
+                    val out=context.contentResolver.openOutputStream(uri,"wt") ?: error("Datei nicht geöffnet")
+                    out.use{it.write(snapshot.toByteArray(Charsets.UTF_8))}
+                }
+                notice=settings.tr("Sicherung gespeichert.","Backup saved.")
+            }catch(e:CancellationException){throw e}
+            catch(e:Exception){notice=settings.tr("Export fehlgeschlagen: ","Export failed: ")+e.localizedMessage}
+        }
+    }
+    fun writeBackup(uri:Uri?,format:BackupFormat) {
+        if(uri!=null){
+            val kind=BackupKind.valueOf(backupKindName)
+            val snapshot=if(format==BackupFormat.CSV)exportCsv(settings,kind) else exportList(settings,kind)
+            writePayload(uri,snapshot)
+        }
+    }
+    val exportEncrypted=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")){uri->
+        val payload=encryptedOutput;encryptedOutput=null;writePayload(uri,payload)
+    }
+    val exportJson=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri -> writeBackup(uri,BackupFormat.JSON) }
+    val exportCsvFile=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri -> writeBackup(uri,BackupFormat.CSV) }
+    val import=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if(uri!=null) scope.launch {
+            val legacyTodos=settings.todos
+            val legacyShopping=settings.shopping
+            val legacyShoppingExpanded=settings.shoppingExpanded
+            val legacyCategories=settings.shoppingCategories
+            val legacyAlphabetical=settings.shoppingAlphabetical
+            val kind=BackupKind.valueOf(backupKindName)
+            val format=BackupFormat.valueOf(backupFormatName)
+            val current=settings
+            try {
+                val data=withContext(Dispatchers.IO) {
+                    val stream=context.contentResolver.openInputStream(uri) ?: error("Datei nicht geöffnet")
+                    stream.use { input ->
+                        val result=ByteArrayOutputStream(); val b=ByteArray(8192)
+                        while(true) { val n=input.read(b); if(n<0) break; require(result.size()+n<=MAX_BACKUP_BYTES) { "Backup zu groß" }; result.write(b,0,n) }
+                        if(format==BackupFormat.CSV){
+                            try {
+                                Charsets.UTF_8.newDecoder()
+                                    .onMalformedInput(java.nio.charset.CodingErrorAction.REPORT)
+                                    .onUnmappableCharacter(java.nio.charset.CodingErrorAction.REPORT)
+                                    .decode(java.nio.ByteBuffer.wrap(result.toByteArray())).toString().trimStart('\uFEFF')
+                            } catch(e:java.nio.charset.CharacterCodingException) {
+                                throw IllegalArgumentException("CSV bitte als UTF-8 speichern / Save CSV as UTF-8",e)
+                            }
+                        } else result.toString("UTF-8").trimStart('\uFEFF')
+                    }
+                }
+                if(format==BackupFormat.ENCRYPTED)encryptedInput=data
+                else if(kind==BackupKind.ALL)pendingImport=withContext(Dispatchers.IO){
+                    Settings.decode(data,legacyTodos,legacyShopping,legacyShoppingExpanded,legacyCategories,legacyAlphabetical,current.notes,current.calendarSubscriptions)
+                } else pendingListImport=withContext(Dispatchers.IO){
+                    if(format==BackupFormat.CSV)decodeCsv(data,kind,current) else decodeList(data,kind)
+                }
+            } catch(e:Exception) { notice=settings.tr("Ungültige Sicherung. Bestehende Einstellungen bleiben erhalten. ","Invalid backup. Existing settings remain unchanged. ")+(e.localizedMessage ?: "") }
+        }
+    }
+    val appearance=if(editing)draft else settings
+    val systemDark=isSystemInDarkTheme()
+    val dark=when(appearance.theme) { "dark" -> true; "light" -> false; else -> systemDark }
+    val colorScheme=if(appearance.theme=="custom" && appearance.palette.readable())customColorScheme(appearance.palette)
+        else if(dark)darkColors else lightColors
+    SideEffect {
+        (context as? ComponentActivity)?.let{activity->
+            val controller=WindowCompat.getInsetsController(activity.window,activity.window.decorView)
+            val lightBackground=colorScheme.background.luminance()>0.179f
+            controller.isAppearanceLightStatusBars=lightBackground
+            controller.isAppearanceLightNavigationBars=lightBackground
+        }
+    }
+    val s=settings
+    val enabled: (Module)->Boolean = {m->s.modules.any{it.module==m && it.enabled}}
+    var weather by remember(s.location) { mutableStateOf(Load<Cached<Weather>>()) }
+    var weather2 by remember(s.secondLocation) { mutableStateOf(Load<Cached<Weather>>()) }
+    var commuteOffset by remember(s.location) { mutableIntStateOf(0) }
+    var btc by remember(s.currency,s.bitcoinPeriod) { mutableStateOf(Load<Cached<Bitcoin>>()) }
+    var news by remember(s.feeds) { mutableStateOf(Load<Cached<News>>()) }
+    var events by remember(s.selectedAndroidCalendars,s.calendarSubscriptions,calendarPermission) { mutableStateOf(Load<CalendarResult>()) }
+    var weatherPage by rememberSaveable { mutableIntStateOf(0) }
+    val weatherActive=enabled(Module.WEATHER)||enabled(Module.COMMUTE)
+    val bitcoinActive=enabled(Module.BITCOIN)
+    val newsActive=enabled(Module.NEWS)
+    val calendarActive=enabled(Module.CALENDAR)
+    val mailActive=enabled(Module.MAIL)
+    var mail by remember(accounts) { mutableStateOf(Load<List<InboxResult>>()) }
+    LaunchedEffect(s.location,weatherActive,refresh,foreground,s.intervals.weather) {
+        val loc=s.location
+        if(!foreground||!weatherActive||loc==null) return@LaunchedEffect
+        do {
+            weather=weather.copy(running=true,error=null)
+            try { weather=Load(withContext(Dispatchers.IO){repo.weather(loc)}) }
+            catch(e:CancellationException){throw e}
+            catch(e:Exception){weather=weather.copy(running=false,error=e.localizedMessage ?: "Network error")}
+        } while(waitForRefresh(s.intervals.weather))
+    }
+    val secondWeatherActive=enabled(Module.WEATHER)
+    LaunchedEffect(s.secondLocation,secondWeatherActive,refresh,foreground,s.intervals.weather) {
+        val loc=s.secondLocation
+        if(!foreground||!secondWeatherActive||loc==null)return@LaunchedEffect
+        do {
+            weather2=weather2.copy(running=true,error=null)
+            try{weather2=Load(withContext(Dispatchers.IO){repo.weather(loc)})}
+            catch(e:CancellationException){throw e}
+            catch(e:Exception){weather2=weather2.copy(running=false,error=e.localizedMessage ?: "Network error")}
+        } while(waitForRefresh(s.intervals.weather))
+    }
+    LaunchedEffect(s.currency,s.bitcoinPeriod,bitcoinActive,refresh,foreground,s.intervals.bitcoin) {
+        if(!foreground||!bitcoinActive) return@LaunchedEffect
+        do {
+            btc=btc.copy(running=true,error=null)
+            try {btc=Load(withContext(Dispatchers.IO){repo.bitcoin(s.currency,s.bitcoinPeriod)})}
+            catch(e:CancellationException){throw e}
+            catch(e:Exception){btc=btc.copy(running=false,error=e.localizedMessage ?: "Network error")}
+        } while(waitForRefresh(s.intervals.bitcoin))
+    }
+    LaunchedEffect(s.feeds,newsActive,refresh,foreground,s.intervals.news) {
+        if(!foreground||!newsActive||s.feeds.isEmpty())return@LaunchedEffect
+        do {
+            news=news.copy(running=true,error=null)
+            try{news=Load(withContext(Dispatchers.IO){repo.news(s.feeds)})}
+            catch(e:CancellationException){throw e}
+            catch(e:Exception){news=news.copy(running=false,error=e.localizedMessage ?: "Network error")}
+        } while(waitForRefresh(s.intervals.news))
+    }
+    LaunchedEffect(s.selectedAndroidCalendars,s.calendarSubscriptions,calendarPermission,calendarActive,refresh,resumeCount,foreground,s.intervals.calendar,now.toLocalDate()) {
+        val subscriptions=s.calendarSubscriptions.filter{it.enabled}
+        if(!foreground||!calendarActive||(!calendarPermission&&subscriptions.isEmpty()))return@LaunchedEffect
+        do {
+            events=events.copy(running=true,error=null)
+            val zone=ZoneId.systemDefault()
+            val today=LocalDate.now(zone)
+            val regular=withContext(Dispatchers.IO){
+                if(!calendarPermission)emptyList<Event>() to false else
+                    try{readEvents(context,s.selectedAndroidCalendars) to false}
+                    catch(e:CancellationException){throw e}
+                    catch(_:Exception){emptyList<Event>() to true}
+            }
+            val feeds=coroutineScope{
+                subscriptions.map{sub->async(Dispatchers.IO){
+                    try{
+                        val result=repo.calendar(sub,today,today.plusDays(29),zone)
+                        result.data.events to CalendarFeedStatus(sub.name,result.offline,result.data.incomplete)
+                    }catch(e:CancellationException){throw e}
+                    catch(_:Exception){emptyList<Event>() to CalendarFeedStatus(sub.name,failed=true)}
+                }}.awaitAll()
+            }
+            coroutineContext.ensureActive()
+            events=Load(CalendarResult((regular.first+feeds.flatMap{it.first}).distinct().sortedBy{it.start},feeds.map{it.second},regular.second))
+        } while(waitForRefresh(s.intervals.calendar))
+    }
+    LaunchedEffect(accounts,mailActive,refresh,foreground,s.intervals.mail) {
+        if(!foreground||!mailActive||accounts.isEmpty()||mailStoreFailed)return@LaunchedEffect
+        do {
+            mail=mail.copy(running=true,error=null)
+            val previous=mail.data.orEmpty().associateBy{it.accountId}
+            val results=coroutineScope {
+                accounts.map { account -> async(Dispatchers.IO) { mailRepo.inbox(account) } }.awaitAll()
+            }
+            coroutineContext.ensureActive()
+            mail=Load(results.map { result ->
+                if(result.failure!=null) result.copy(inbox=previous[result.accountId]?.inbox) else result
+            })
+        } while(waitForRefresh(s.intervals.mail))
+    }
+    fun openSettings(target:SettingsSection?=null){draft=settings;section=target;editing=true}
+    BackHandler(editing){
+        if(draft==settings)editing=false else notice=s.tr("Ungespeicherte Änderungen. Speichern oder „Verwerfen“ wählen.","Unsaved changes. Save or choose Discard.")
+    }
+    MaterialTheme(colorScheme=colorScheme) {
+        Surface(modifier=Modifier.fillMaxSize(),color=MaterialTheme.colorScheme.background,contentColor=MaterialTheme.colorScheme.onBackground) {
+            Column(Modifier.fillMaxSize().systemBarsPadding().imePadding()) {
+                Row(Modifier.fillMaxWidth().padding(horizontal=16.dp,vertical=10.dp),verticalAlignment=Alignment.CenterVertically) {
+                    Compass(44.dp)
+                    Spacer(Modifier.width(10.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text("DailCo",style=MaterialTheme.typography.headlineSmall,fontWeight=FontWeight.Bold)
+                        Text(if(editing)s.tr("Einstellungen","Settings") else s.tr("Dein täglicher Kompass","Your daily compass"),style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.onBackground)
+                    }
+                    if(editing) TextButton(onClick={draft=settings;editing=false},colors=backgroundButtonColors()) { Text(s.tr("Verwerfen","Discard")) }
+                    else TextButton(onClick={openSettings()},colors=backgroundButtonColors()){Text("⚙ "+s.tr("Einstellungen","Settings"))}
+                }
+                HorizontalDivider()
+                if(editing) {
+                    SettingsScreen(draft,{draft=it},repo,calendarPermission,{requestCalendar.launch(Manifest.permission.READ_CALENDAR)},
+                        section=section,onSection={section=it},
+                        accounts=accounts,mailStoreFailed=mailStoreFailed,mailRepo=mailRepo,onSaveAccounts={saveAccounts(it)},
+                        onSave={
+                            if(!validTime(draft.commuteThere)||!validTime(draft.commuteBack)) { section=SettingsSection.WEATHER;notice=s.tr("Uhrzeit im Format HH:MM eingeben.","Enter time as HH:MM.") }
+                            else if(!validCommuteDuration(draft.commuteThereMinutes)||!validCommuteDuration(draft.commuteBackMinutes)) { section=SettingsSection.WEATHER;notice=s.tr("Fahrtdauer: 1 bis 180 Minuten eingeben.","Enter a ride duration from 1 to 180 minutes.") }
+                            else if(draft.theme=="custom"&&!draft.palette.readable()){
+                                section=SettingsSection.APPEARANCE
+                                notice=s.tr("Bitte einen ausreichend hohen Schriftkontrast wählen.","Please choose sufficient text contrast.")
+                            }
+                            else if(save(draft)) editing=false
+                        },
+                        onExport={kind,format->
+                            if(draft!=settings) notice=s.tr("Bitte zuerst die Änderungen speichern.","Please save your changes first.")
+                            else if(format==BackupFormat.ENCRYPTED){
+                                if(mailStoreFailed)notice=s.tr("E-Mail-Konten sind nicht lesbar. Keine Komplettsicherung möglich.","Email accounts cannot be read. Full backup unavailable.")
+                                else exportPasswordDialog=true
+                            }
+                            else {
+                                backupKindName=kind.name
+                                val name=when(kind){BackupKind.ALL->"DailCo_Backup";BackupKind.SHOPPING->"DailCo_Einkaufsliste";BackupKind.TODO->"DailCo_Todo"}
+                                val filename="${name}_${LocalDate.now()}.${format.extension}"
+                                if(format==BackupFormat.CSV)exportCsvFile.launch(filename) else exportJson.launch(filename)
+                            }
+                        },
+                        onImport={kind,format->
+                            if(kind!=BackupKind.ALL&&draft!=settings)notice=s.tr("Bitte zuerst die Änderungen speichern.","Please save your changes first.")
+                            else {
+                                backupKindName=kind.name
+                                backupFormatName=format.name
+                                val types=if(format==BackupFormat.CSV)arrayOf("text/csv","text/comma-separated-values","application/csv","text/plain","application/vnd.ms-excel","application/octet-stream")
+                                    else if(format==BackupFormat.ENCRYPTED)arrayOf("*/*")
+                                    else arrayOf("application/json","text/plain","application/octet-stream")
+                                import.launch(types)
+                            }
+                        })
+
+                } else {
+                    val today=now.toLocalDate()
+                    val dashboardScroll=rememberScrollState()
+                    Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(dashboardScroll).padding(horizontal=16.dp,vertical=16.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
+                        Text(today.format(DateTimeFormatter.ofPattern("EEEE, d MMMM yyyy",s.locale())),style=MaterialTheme.typography.labelLarge,color=MaterialTheme.colorScheme.onBackground)
+                        val greeting=greeting(now.hour,s.language)
+                        Text(if(s.userName.isBlank()) "$greeting!" else "$greeting, ${s.userName}!", style=MaterialTheme.typography.headlineMedium,fontWeight=FontWeight.Bold)
+                        val isRunning=(weatherActive&&s.location!=null&&weather.running)||(secondWeatherActive&&s.secondLocation!=null&&weather2.running)||(bitcoinActive&&btc.running)||(newsActive&&s.feeds.isNotEmpty()&&news.running)||(calendarActive&&events.running)||(mailActive&&accounts.isNotEmpty()&&mail.running)
+                        Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
+                            Text(s.tr("Dein Tag auf einen Blick","Your day at a glance"),Modifier.weight(1f),style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onBackground)
+                            TextButton(enabled=!isRunning,onClick={refresh++},colors=backgroundButtonColors()) { Text(if(isRunning)s.tr("Lädt…","Loading…") else "↻ "+s.tr("Aktualisieren","Refresh")) }
+                        }
+                        if(s.dashboardModules.none{it.enabled}) Panel(s.tr("Keine Module aktiv","No modules enabled")){ TextButton(onClick={openSettings(SettingsSection.DASHBOARD)}) { Text(s.tr("Module auswählen","Choose modules")) } }
+                        for(config in s.dashboardModules.filter{it.enabled}) key(config.module) {
+                            val summary=when(config.module){
+                                Module.WEATHER -> (if(weatherPage==1&&s.secondLocation!=null)weather2 else weather).data?.let{data->
+                                    "${symbol(data.data.code)} ${number(data.data.now)} °C · "+weatherDescription(data.data.code,s)+if(data.offline)" · "+s.tr("offline","offline") else ""
+                                }
+                                Module.COMMUTE -> weather.data?.data?.let{w->
+                                    val date=w.localDate(now.toInstant()).plusDays(commuteOffset.toLong())
+                                    if(validTime(s.commuteThere)&&validCommuteDuration(s.commuteThereMinutes))w.rideForecast(date,LocalTime.parse(s.commuteThere),s.commuteThereMinutes).let{ride->
+                                        "${s.commuteMode.icon} ${risk(ride.maxRain)} "+s.tr("Regen","rain")
+                                    }else null
+                                }
+                                Module.CALENDAR -> events.data?.events?.count{eventDate(it,true)>=today&&eventDate(it)<today.plusDays(s.calendarDays.toLong())}?.let{"$it "+s.tr("Termine","events")}
+                                Module.WASTE -> null
+                                Module.BITCOIN -> btc.data?.data?.let{b->NumberFormat.getCurrencyInstance(s.locale()).apply{currency=java.util.Currency.getInstance(s.currency)}.format(b.price)}
+                                Module.NEWS -> news.data?.data?.articles?.size?.let{"$it "+s.tr("Meldungen","articles")}
+                                Module.TODO -> "${s.todos.count{!it.completed}} "+s.tr("offen","open")
+                                Module.MAIL -> mail.data?.let{rows->
+                                    val counts=rows.mapNotNull{it.inbox?.unread}
+                                    if(counts.isEmpty())null else "${if(counts.size<accounts.size)"≥" else ""}${counts.sum()} "+s.tr("ungelesen","unread")+if(rows.any{it.failure!=null})" · "+s.tr("teilw. offline","partly offline") else ""
+                                }
+                                Module.SHOPPING -> "${s.shopping.count{it.prioritized}} "+s.tr("markiert","marked")
+                                Module.NOTES -> "${s.notes.size} "+s.tr("Notizen","notes")
+                            }
+                            DashboardTile(s,config.module,{save(it)},summary=summary) { when(config.module) {
+                            Module.WEATHER -> Panel(s.moduleName(Module.WEATHER),info=s.tr("Niederschlag: höchster Stundenwert im jeweiligen Zeitraum, keine aufsummierte Wahrscheinlichkeit. Stundenwerte gelten für die vorausgehende Stunde. Wische seitlich, wenn zwei Orte eingerichtet sind.","Precipitation: highest hourly probability within the selected period, not a cumulative probability. Hourly values apply to the preceding hour. Swipe sideways if two locations are set.")) {
+                                val onWeekly:(Boolean)->Unit={save(settings.copy(showWeeklyForecast=it))}
+                                val onHourly:(Boolean)->Unit={save(settings.copy(showHourlyForecast=it))}
+                                val onSettings:()->Unit={openSettings(SettingsSection.WEATHER)}
+                                if(s.secondLocation==null)WeatherCardContent(s,s.location,weather,now,onWeekly,onHourly,onSettings)
+                                else {
+                                    val pager=rememberPagerState(initialPage=weatherPage.coerceIn(0,1),pageCount={2})
+                                    LaunchedEffect(pager.currentPage){weatherPage=pager.currentPage}
+                                    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                                        listOf(s.location,s.secondLocation).forEachIndexed{i,loc->
+                                            FilterChip(selected=pager.currentPage==i,onClick={scope.launch{pager.animateScrollToPage(i)}},
+                                                modifier=Modifier.weight(1f),label={Text(loc?.name?.substringBefore(',') ?: s.tr("Ort 1","Location 1"),maxLines=1,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis)})
+                                        }
+                                    }
+                                    HorizontalPager(state=pager,verticalAlignment=Alignment.Top,modifier=Modifier.fillMaxWidth()){page->
+                                        Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(8.dp)){
+                                            WeatherCardContent(s,if(page==0)s.location else s.secondLocation,if(page==0)weather else weather2,now,onWeekly,onHourly,onSettings)
+                                        }
+                                    }
+                                }
+                            }
+                            Module.COMMUTE -> Panel(s.moduleName(Module.COMMUTE),info=s.tr("Niederschlag: höchster Stundenwert aller Stunden, die deine Fahrt berühren (keine aufsummierte Wahrscheinlichkeit). Temperatur und Wind zur Abfahrtsstunde; keine Streckenprognose.","Precipitation: maximum hourly probability across all overlapping ride hours (not a cumulative probability). Temperature and wind at the departure hour; not a route forecast.")) {
+                                if(s.location==null) EmptyAction(s.tr("Bitte zuerst einen Wetterstandort wählen.","Choose a weather location first."),s.tr("Ort auswählen","Select location")){openSettings(SettingsSection.WEATHER)}
+                                else{
+                                    Status(weather,s)
+                                    weather.data?.let{data->
+                                        val w=data.data
+                                        val weatherToday=w.localDate(now.toInstant())
+                                        val forecastDay=weatherToday.plusDays(commuteOffset.toLong())
+                                        CommuteDayPicker(s,commuteOffset){commuteOffset=it}
+                                        Text(forecastDay.format(DateTimeFormatter.ofPattern("EEEE, dd.MM.yyyy",s.locale())),style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.SemiBold)
+                                        for((label,time,minutes) in listOf(
+                                            Triple(s.tr("Hinfahrt","Outbound"),s.commuteThere,s.commuteThereMinutes),
+                                            Triple(s.tr("Rückfahrt","Return"),s.commuteBack,s.commuteBackMinutes))) {
+                                            val ride=w.rideForecast(forecastDay,LocalTime.parse(time),minutes)
+                                            val hour=ride.departure
+                                            val clock=DateTimeFormatter.ofPattern("HH:mm")
+                                            val end=ride.end.format(clock)+if(ride.end.toLocalDate()!=forecastDay)" (+1)" else ""
+                                            Row(verticalAlignment=Alignment.CenterVertically) {
+                                                Text(s.commuteMode.icon,fontSize=24.sp);Spacer(Modifier.width(10.dp))
+                                                Column(Modifier.weight(1f)) {
+                                                    Text("$label · $time–$end",fontWeight=FontWeight.SemiBold)
+                                                    Text("$minutes min · ${symbol(ride.code)} ${number(hour?.temp ?: Double.NaN)} °C · ${number(hour?.wind ?: Double.NaN)} km/h")
+                                                    Text(s.tr("Niederschlag max. ","Max. precipitation ")+risk(ride.maxRain),
+                                                        fontWeight=FontWeight.Medium,color=if(ride.maxRain>=50)MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
+                                                    if(!ride.complete) Text(s.tr("Vorhersage für Fahrtzeitraum unvollständig","Incomplete forecast for ride"),style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.error)
+                                                }
+                                            }
+                                        }
+
+
+                                        DataStamp(data,s,"Open-Meteo")
+                                    }
+                                }
+                            }
+                            Module.CALENDAR -> {
+                                val hasSubscriptions=s.calendarSubscriptions.any{it.enabled}
+                                val rows=events.data?.events.orEmpty().filter{eventDate(it,true)>=today && eventDate(it)<today.plusDays(s.calendarDays.toLong())}
+                                Panel(s.moduleName(Module.CALENDAR)){
+                                    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){
+                                        TextButton(onClick={
+                                            try { context.startActivity(Intent(Intent.ACTION_INSERT,CalendarContract.Events.CONTENT_URI).putExtra(CalendarContract.EXTRA_EVENT_BEGIN_TIME,System.currentTimeMillis()).putExtra(CalendarContract.EXTRA_EVENT_END_TIME,System.currentTimeMillis()+3600000L)) }
+                                            catch(_:Exception){notice=s.tr("Keine Kalender-App für neue Termine verfügbar.","No calendar app available to create events.")}
+                                        }){Text(s.tr("+ Termin","+ Event"))}
+                                        TextButton(onClick={openSettings(SettingsSection.CALENDAR)}){Text(s.tr("Kalender","Calendars")+" ⚙")}
+                                    }
+                                    if(!calendarPermission&&s.selectedAndroidCalendars.isNotEmpty())
+                                        EmptyAction(s.tr("Android-Kalenderzugriff fehlt.","Android calendar access is missing."),s.tr("Zugriff erlauben","Grant access")){requestCalendar.launch(Manifest.permission.READ_CALENDAR)}
+                                    if(!hasSubscriptions&&s.selectedAndroidCalendars.isEmpty())
+                                        EmptyAction(s.tr("Noch keine Kalender ausgewählt.","No calendars selected yet."),s.tr("Kalender hinzufügen","Add calendars")){openSettings(SettingsSection.CALENDAR)}
+                                    Status(events,s)
+                                    events.data?.let{result->
+                                        if(result.androidFailed)Text(s.tr("Android-Kalender nicht erreichbar.","Android calendars unavailable."),color=MaterialTheme.colorScheme.error)
+                                        result.statuses.filter{it.failed||it.offline||it.incomplete}.forEach{status->
+                                            val message=when{status.failed->s.tr("Abruf fehlgeschlagen","Update failed");status.offline->s.tr("Zwischenspeicher (offline)","Cached (offline)");else->s.tr("Nicht alle Kalenderregeln unterstützt","Some calendar rules unsupported")}
+                                            Text(status.name+": "+message+if(status.offline&&status.incomplete)s.tr(" · unvollständig"," · incomplete")else "",style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.error)
+                                        }
+                                        if(rows.isEmpty())Text(s.tr("Keine verfügbaren Termine im gewählten Zeitraum.","No available events in the selected period."))
+                                        rows.take(50).forEach{EventLine(it,s)}
+                                        if(rows.size>50)Text(s.tr("Weitere Termine vorhanden.","More events available."),style=MaterialTheme.typography.labelSmall)
+                                    }
+                                }
+                            }
+                            Module.WASTE -> Unit // Legacy ID only; shown in the unified Calendar instead.
+                            Module.BITCOIN -> Panel("Bitcoin · BTC/${s.currency}",info=s.tr("Öffentliche Kraken-Kursdaten. Je Zeitraum wird eine passende Kerzenauflösung gewählt. Max. und Min. beziehen sich auf die angezeigten Schlusskurse.","Public Kraken market data. Candle resolution depends on the selected period. High and low refer to displayed closing prices.")){
+                                val fmt=NumberFormat.getCurrencyInstance(s.locale());fmt.currency=java.util.Currency.getInstance(s.currency)
+                                Status(btc,s)
+                                btc.data?.let{data->
+                                    val b=data.data
+                                    Text(fmt.format(b.price),style=MaterialTheme.typography.headlineMedium,fontWeight=FontWeight.Bold)
+                                    Text(String.format(s.locale(),"%+.2f %%",b.change)+" · "+s.tr("ca. ","approx. ")+s.tr(s.bitcoinPeriod.de,s.bitcoinPeriod.en),color=if(b.change>=0)MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error)
+                                    if(b.partial)Text(s.tr("Nur ein Teil des Zeitraums ist verfügbar.","Only part of this period is available."),style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.error)
+                                    BitcoinChart(b,s,fmt)
+                                    DataStamp(data,s,"Kraken · OHLC")
+                                }
+                                BitcoinPeriodPicker(s) { period -> save(settings.copy(bitcoinPeriod=period)) }
+                            }
+                            Module.TODO -> Panel(s.moduleName(Module.TODO)) {
+                                Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
+                                    Text("${s.todos.count{!it.completed}} "+s.tr("offen","open")+" · ${s.todos.count{it.completed}} "+s.tr("erledigt","done"),Modifier.weight(1f),style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                                    TextButton(enabled=s.todos.size<200,onClick={todoDialog=Todo(java.util.UUID.randomUUID().toString(),"")}) { Text("+ "+s.tr("Aufgabe","Task")) }
+                                }
+                                if(s.todos.isEmpty()) Text(s.tr("Noch keine Aufgaben.","No tasks yet."),color=MaterialTheme.colorScheme.onSurfaceVariant)
+                                var query by rememberSaveable{mutableStateOf("")}
+                                val listState=rememberLazyListState()
+                                ListSearchField(s,query){query=it;listState.requestScrollToItem(0)}
+                                val sorted=s.todos.filter{noteMatches(it.title,query)}.sortedBy{it.completed}
+                                if(query.isNotBlank()&&sorted.isEmpty())Text(s.tr("Keine Treffer.","No matches."))
+                                if(sorted.isNotEmpty())LazyColumn(Modifier.fillMaxWidth().heightIn(max=360.dp).nestedScroll(ShoppingScrollBoundary),state=listState) {
+                                    items(sorted,key={it.id}) { todo ->
+                                        Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
+                                            Checkbox(checked=todo.completed,onCheckedChange={done->
+                                                val idx=listState.firstVisibleItemIndex;val offset=listState.firstVisibleItemScrollOffset
+                                                if(save(settings.copy(todos=settings.todos.map{if(it.id==todo.id)it.copy(completed=done) else it})))
+                                                    listState.requestScrollToItem(if(s.todoAutoScroll)0 else idx,if(s.todoAutoScroll)0 else offset)
+                                            })
+                                            Text(todo.title,Modifier.weight(1f),textDecoration=if(todo.completed)TextDecoration.LineThrough else TextDecoration.None,color=if(todo.completed)MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface)
+                                            IconButton(onClick={todoDialog=todo},modifier=Modifier.semantics{contentDescription=s.tr("Aufgabe bearbeiten","Edit task")}){Text("✎",fontSize=22.sp)}
+                                            val deleteLabel=s.tr("Aufgabe löschen","Delete task")
+                                            IconButton(onClick={deleteTodo(todo)},modifier=Modifier.semantics { contentDescription=deleteLabel }) {
+                                                Text("×",fontSize=22.sp,color=MaterialTheme.colorScheme.error)
+                                            }
+                                        }
+                                        HorizontalDivider()
+                                    }
+                                }
+                            }
+                            Module.NOTES -> NotesDashboard(s){save(it)}
+                            Module.SHOPPING -> ShoppingDashboard(s){save(it)}
+                            Module.MAIL -> Panel(s.moduleName(Module.MAIL),info=s.tr("Nur lesender Zugriff per IMAP. Nachrichten werden serverseitig nicht verändert.","Read-only IMAP access. Messages are not changed on the server.")) {
+                                MailDashboard(s,accounts,mailStoreFailed,mail.data.orEmpty(),mail.running,
+                                    onSettings={openSettings(SettingsSection.MAIL)},onOpen={a,h->selectedMail=a to h})
+                            }
+                            Module.NEWS -> {
+                                val rows=news.data?.data?.articles.orEmpty()
+                                if(Module.NEWS in s.collapsedModules||!s.hideEmpty||rows.isNotEmpty()||news.data==null||s.feeds.isEmpty()||news.data?.offline==true) Panel(s.moduleName(Module.NEWS),info=s.tr("Die Nachrichtenliste kann nach Anbieter oder nach Datum sortiert werden und ist separat scrollbar.","News can be grouped by provider or sorted by date and scrolls independently.")){
+                                    if(s.feeds.isEmpty()) EmptyAction(s.tr("Füge deine RSS- oder Atom-Quellen hinzu.","Add your RSS or Atom feeds."),s.tr("Feeds hinzufügen","Add feeds")){openSettings(SettingsSection.NEWS)}
+                                    else {
+                                        Status(news,s)
+                                        news.data?.let{data->
+                                            if(data.data.failedFeeds>0) Text(s.tr("Nicht alle Quellen aktuell: ","Not all sources current: ")+data.data.failedFeeds+"/"+data.data.totalFeeds,color=MaterialTheme.colorScheme.error)
+                                            if(rows.isEmpty())Text(s.tr("Keine passenden Beiträge.","No matching articles."))
+                                            if(rows.isNotEmpty())ChoiceRow(listOf("provider" to s.tr("Anbieter","Provider"),"newest" to s.tr("Neueste","Newest")),if(s.newsNewestFirst)"newest" else "provider"){save(settings.copy(newsNewestFirst=it=="newest"))}
+                                            if(rows.isNotEmpty())NewsList(s,rows){a->
+                                                try{context.startActivity(Intent(Intent.ACTION_VIEW,Uri.parse(a.link)))}
+                                                catch(_:Exception){notice=s.tr("Kein Browser verfügbar.","No browser available.")}
+                                            }
+                                            DataStamp(data,s,"RSS / Atom")
+                                        }
+                                    }
+                                }
+                            }
+                        }; Unit } }
+                        Text("DailCo 0.9.0",style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onBackground)
+                    }
+                }
+                SnackbarHost(snackbar)
+            }
+        }
+        selectedMail?.let{(account,header)->MailReader(s,account,header,mailRepo){selectedMail=null}}
+        todoDialog?.let{todo->
+            TodoEditor(todo,s,exists=s.todos.any{it.id==todo.id},onDismiss={todoDialog=null},
+                onConfirm={edited->
+                    val existing=settings.todos.any{it.id==edited.id}
+                    val items=if(existing)settings.todos.map{if(it.id==edited.id)edited else it} else settings.todos+edited
+                    if(items.size<=200 && save(settings.copy(todos=items)))todoDialog=null
+                },onDelete={if(deleteTodo(todo))todoDialog=null})
+        }
+        if(exportPasswordDialog)BackupPasswordDialog(s,true,{exportPasswordDialog=false}){password->
+            exportPasswordDialog=false
+            val snapshot=settings;val mailSnapshot=accounts
+            cryptoBusy=true
+            scope.launch{
+                try{
+                    encryptedOutput=withContext(Dispatchers.IO){encryptFullBackup(snapshot,mailSnapshot,password)}
+                    exportEncrypted.launch("DailCo_Komplettsicherung_${LocalDate.now()}.dailco")
+                }catch(e:CancellationException){throw e}
+                catch(_:Exception){encryptedOutput=null;notice=s.tr("Verschlüsselung fehlgeschlagen. Keine Sicherung geschrieben.","Encryption failed. No backup written.")}
+                finally{password.fill('\u0000');cryptoBusy=false}
+            }
+        }
+        encryptedInput?.let{raw->
+            BackupPasswordDialog(s,false,{encryptedInput=null}){password->
+                encryptedInput=null;cryptoBusy=true
+                scope.launch{
+                    try{fullImport=withContext(Dispatchers.IO){decryptFullBackup(raw,password)}}
+                    catch(e:CancellationException){throw e}
+                    catch(_:Exception){notice=s.tr("Falsches Passwort oder beschädigte Sicherung. Bestehende Daten bleiben unverändert.","Wrong password or damaged backup. Existing data remains unchanged.")}
+                    finally{password.fill('\u0000');cryptoBusy=false}
+                }
+            }
+        }
+        if(cryptoBusy)AlertDialog(onDismissRequest={},title={Text(s.tr("Sicherung wird verarbeitet…","Processing backup…"))},
+            text={LinearProgressIndicator(Modifier.fillMaxWidth())},confirmButton={})
+        fullImport?.let{full->
+            AlertDialog(onDismissRequest={fullImport=null},title={Text(s.tr("Komplettsicherung wiederherstellen?","Restore full backup?"))},
+                text={Text(s.tr("Alle aktuellen Einstellungen, Listen und Notizen sowie E-Mail-Konten werden ersetzt. Die Sicherung enthält ${full.accounts.size} E-Mail-Konten. E-Mails selbst und externe Kalenderdaten sind nicht enthalten.","All current settings, lists, notes and email accounts will be replaced. The backup contains ${full.accounts.size} email accounts. Messages and external calendar data are not included.")+if(mailStoreFailed)s.tr("\nE-Mail-Speicher nicht lesbar. Wiederherstellung gesperrt.","\nEmail store unavailable. Restore disabled.") else "")},
+                confirmButton={TextButton(enabled=!mailStoreFailed,onClick={
+                    val previousAccounts=accounts
+                    if(saveAccounts(full.accounts)){
+                        if(save(full.settings)){draft=full.settings;editing=false;refresh++;notice=s.tr("Komplettsicherung wiederhergestellt.","Full backup restored.")}
+                        else if(!saveAccounts(previousAccounts))notice=s.tr("Wiederherstellung unvollständig. Bitte E-Mail-Konten und Einstellungen prüfen.","Restore incomplete. Check email accounts and settings.")
+                    }
+                    fullImport=null
+                }){Text(s.tr("Wiederherstellen","Restore"))}},
+                dismissButton={TextButton(onClick={fullImport=null}){Text(s.tr("Abbrechen","Cancel"))}})
+        }
+        notice?.let{msg->AlertDialog(onDismissRequest={notice=null},title={Text("DailCo")},text={Text(msg)},confirmButton={TextButton(onClick={notice=null}){Text("OK")}})}
+        pendingListImport?.let{backup->
+            val listName=if(backup.kind==BackupKind.SHOPPING)s.tr("Einkaufsliste","Shopping list") else s.tr("To-do-Liste","To-do list")
+            AlertDialog(onDismissRequest={pendingListImport=null},title={Text(s.tr("$listName importieren?","Import $listName?"))},
+                text={Text(s.tr("Die bestehende Liste wird durch ${backup.count} Einträge ersetzt. Alle anderen Einstellungen und die andere Liste bleiben erhalten.","The existing list will be replaced by ${backup.count} entries. All other settings and the other list remain unchanged."))},
+                confirmButton={TextButton(onClick={
+                    val updated=backup.applyTo(settings)
+                    if(save(updated)){draft=updated;pendingListImport=null;notice=s.tr("Liste importiert.","List imported.")}
+                }){Text(s.tr("Importieren","Import"))}},
+                dismissButton={TextButton(onClick={pendingListImport=null}){Text(s.tr("Abbrechen","Cancel"))}})
+        }
+        pendingImport?.let{backup->
+            AlertDialog(onDismissRequest={pendingImport=null},title={Text(s.tr("Sicherung importieren?","Restore backup?"))},
+                text={Text(s.tr("Die aktuellen Einstellungen werden ersetzt. ","Current settings will be replaced. ")+"${backup.modules.count{it.enabled}} "+s.tr("aktive Module, ","enabled modules, ")+"${backup.feeds.size} RSS/Atom, ${backup.todos.size} "+s.tr("Aufgaben, ","tasks, ")+"${backup.shopping.size} "+s.tr("Einkaufsartikel.","shopping items.")+" "+s.tr("Kalenderberechtigungen und externe Konten ggf. erneut einrichten.","Calendar permissions and external accounts may need to be restored."))},
+                confirmButton={TextButton(onClick={if(save(backup)){draft=backup;editing=false;refresh++;notice=s.tr("Sicherung wiederhergestellt.","Backup restored.")};pendingImport=null}){Text(s.tr("Wiederherstellen","Restore"))}},
+                dismissButton={TextButton(onClick={pendingImport=null}){Text(s.tr("Abbrechen","Cancel"))}})
+        }
+    }
+}
+
+@Composable private fun backgroundButtonColors()=ButtonDefaults.textButtonColors(contentColor=MaterialTheme.colorScheme.onBackground,disabledContentColor=MaterialTheme.colorScheme.onBackground.copy(alpha=0.65f))
+
+@Composable private fun Compass(size:androidx.compose.ui.unit.Dp) {
+    val primary=MaterialTheme.colorScheme.primary
+    Canvas(Modifier.size(size)) {
+        val r=this.size.minDimension/2
+        drawCircle(primary,radius=r)
+        drawCircle(Color(0xFFEAF7F0),radius=r*0.76f,style=Stroke(r*0.055f))
+        val cx=center.x;val cy=center.y
+        val p=Path().apply {moveTo(cx+r*0.36f,cy-r*0.58f);lineTo(cx+r*0.18f,cy+r*0.18f);lineTo(cx-r*0.36f,cy+r*0.58f);lineTo(cx-r*0.18f,cy-r*0.18f);close()}
+        drawPath(p,Color(0xFFFFCF70))
+        drawCircle(primary,radius=r*0.08f)
+    }
+}
+@Composable internal fun InfoButton(title:String,message:String) {
+    var open by remember{mutableStateOf(false)}
+    IconButton(onClick={open=true},modifier=Modifier.size(40.dp).semantics{contentDescription=title+" – Info"}){
+        Text("ⓘ",fontSize=22.sp,color=MaterialTheme.colorScheme.primary)
+    }
+    if(open)AlertDialog(onDismissRequest={open=false},title={Text(title)},
+        text={Column(Modifier.heightIn(max=400.dp).verticalScroll(rememberScrollState())){Text(message)}},
+        confirmButton={TextButton(onClick={open=false}){Text("OK")}})
+}
+@Composable internal fun Panel(title:String,info:String?=null,content:@Composable ColumnScope.()->Unit) {
+    val expansion=LocalTileExpansion.current
+    Card(colors=CardDefaults.cardColors(containerColor=MaterialTheme.colorScheme.surface,contentColor=MaterialTheme.colorScheme.onSurface),modifier=Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
+            Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+                if(expansion!=null&&!expansion.expanded&&expansion.summary!=null){
+                    Row(Modifier.weight(1f),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                        Text(title,Modifier.weight(1f,fill=false),style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.Bold)
+                        Text(expansion.summary,Modifier.weight(1f),style=MaterialTheme.typography.labelMedium,maxLines=2,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                    }
+                } else Text(title,modifier=Modifier.weight(1f),style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold)
+                if(info!=null)InfoButton(title,info)
+                if(expansion!=null)Switch(checked=expansion.expanded,onCheckedChange=expansion.onChange,modifier=Modifier.semantics{contentDescription=title})
+            }
+            if(expansion?.expanded!=false)content()
+        }
+    }
+}
+@Composable private fun EmptyAction(text:String,action:String,onClick:()->Unit) {Text(text,color=MaterialTheme.colorScheme.onSurfaceVariant);TextButton(onClick=onClick){Text(action)}}
+@Composable private fun <T> Status(load:Load<T>,s:Settings) {
+    if(load.running){LinearProgressIndicator(Modifier.fillMaxWidth())}
+    load.error?.let{Text(s.tr("Abruf fehlgeschlagen: ","Unable to update: ")+it,style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.error)}
+}
+@Composable private fun <T> DataStamp(data:Cached<T>,s:Settings,source:String){
+    val stamp=Instant.ofEpochMilli(data.updated).atZone(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("dd.MM. HH:mm",s.locale()))
+    Text("$source · $stamp"+if(data.offline)" · "+s.tr("Zwischenspeicher / teilweise offline","Cached / partly offline") else "",style=MaterialTheme.typography.labelSmall,color=if(data.offline)MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
+}
+private fun risk(i:Int)=if(i<0)"—" else "$i %"
+private fun number(v:Double)=if(v.isFinite())v.roundToInt().toString() else "—"
+private fun symbol(c:Int)=when(c){0->"☀";1,2->"⛅";3->"☁";45,48->"≋";in 51..67,in 80..82->"☔";in 71..77,85,86->"❄";in 95..99->"⛈";else->"·"}
+private fun weatherDescription(c:Int,s:Settings)=when(c){0->s.tr("Sonnig","Clear");1,2->s.tr("Teils bewölkt","Partly cloudy");3->s.tr("Bewölkt","Overcast");45,48->s.tr("Nebel","Fog");in 51..67,in 80..82->s.tr("Regen","Rain");in 71..77,85,86->s.tr("Schnee","Snow");in 95..99->s.tr("Gewitter","Thunderstorm");else->s.tr("Wetter","Weather")}
+@Composable private fun EventLine(e:Event,s:Settings) {
+    val date=eventDate(e)
+    val today=LocalDate.now()
+    val whenText=when(date){today->s.tr("Heute","Today");today.plusDays(1)->s.tr("Morgen","Tomorrow");else->date.format(DateTimeFormatter.ofPattern("EEE, dd.MM.",s.locale()))}
+    val clock=if(e.allDay)s.tr("Ganztägig","All day") else Instant.ofEpochMilli(e.start).atZone(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("HH:mm"))
+    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
+        CalendarColorDot(e.color)
+        Column(Modifier.weight(1f)){
+            Text("$whenText · $clock · ${e.title}",fontWeight=FontWeight.Medium)
+            Text(e.calendar.name,style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+@Composable private fun BitcoinPeriodPicker(s:Settings,select:(BitcoinPeriod)->Unit) {
+    Text(s.tr("Zeitraum","Period"),style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
+    BitcoinPeriod.entries.chunked(3).forEach { group ->
+        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+            group.forEach { period ->
+                FilterChip(selected=s.bitcoinPeriod==period,onClick={select(period)},label={Text(s.tr(period.de,period.en))},modifier=Modifier.weight(1f))
+            }
+        }
+    }
+}
+
+@Composable private fun BitcoinChart(b:Bitcoin,s:Settings,fmt:NumberFormat) {
+    val color=if(b.change>=0)MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
+    val grid=MaterialTheme.colorScheme.outlineVariant
+    val points=b.points
+    val min=points.minOf { it.close }; val max=points.maxOf { it.close }
+    var selected by remember(points){mutableStateOf<PricePoint?>(null)}
+    val axis=NumberFormat.getNumberInstance(s.locale()).apply{maximumFractionDigits=0}
+    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+        Column(Modifier.height(136.dp).padding(top=2.dp,bottom=2.dp,end=6.dp),verticalArrangement=Arrangement.SpaceBetween){
+            Text(axis.format(max),style=MaterialTheme.typography.labelSmall)
+            Text(axis.format((max+min)/2),style=MaterialTheme.typography.labelSmall)
+            Text(axis.format(min),style=MaterialTheme.typography.labelSmall)
+        }
+        Canvas(Modifier.weight(1f).height(136.dp).pointerInput(points){
+            detectTapGestures{pos->
+                if(points.isNotEmpty()){
+                    val padding=5.dp.toPx()
+                    val domain=(points.last().timestamp-points.first().timestamp).coerceAtLeast(1L).toDouble()
+                    val fraction=((pos.x-padding)/(size.width-2*padding).coerceAtLeast(1f)).coerceIn(0f,1f)
+                    selected=points.minByOrNull{kotlin.math.abs((it.timestamp-points.first().timestamp)/domain-fraction)}
+                }
+            }
+        }) {
+            if(points.size>1) {
+                val padding=5.dp.toPx()
+                val domain=(points.last().timestamp-points.first().timestamp).coerceAtLeast(1L).toDouble()
+                val scale=(max-min).coerceAtLeast(0.01)
+                fun position(v:PricePoint):Offset {
+                    val x=padding+((v.timestamp-points.first().timestamp)/domain).toFloat()*(size.width-2*padding)
+                    val y=if(max==min)size.height/2 else size.height-padding-((v.close-min)/scale*(size.height-2*padding)).toFloat()
+                    return Offset(x,y)
+                }
+                val path=Path()
+                for(f in listOf(0f,0.5f,1f)){val y=padding+f*(size.height-2*padding);drawLine(grid,Offset(0f,y),Offset(size.width,y),strokeWidth=1.dp.toPx())}
+                points.forEachIndexed{i,v->
+                    val pos=position(v)
+                    if(i==0)path.moveTo(pos.x,pos.y) else path.lineTo(pos.x,pos.y)
+                }
+                drawPath(path,color,style=Stroke(2.dp.toPx()))
+                drawCircle(color,3.dp.toPx(),position(points.last()))
+                selected?.let{p->
+                    val pos=position(p)
+                    drawLine(grid,Offset(pos.x,0f),Offset(pos.x,size.height),strokeWidth=2.dp.toPx())
+                    drawCircle(color,5.dp.toPx(),pos)
+                }
+            }
+        }
+    }
+    selected?.let{p->Text(Instant.ofEpochSecond(p.timestamp).atZone(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm"))+" · "+fmt.format(p.close),fontWeight=FontWeight.SemiBold)}
+    val pattern=if(s.bitcoinPeriod==BitcoinPeriod.DAY || s.bitcoinPeriod==BitcoinPeriod.THREE_DAYS)"dd.MM. HH:mm" else "dd.MM.yy"
+    val formatter=DateTimeFormatter.ofPattern(pattern,s.locale()).withZone(ZoneId.systemDefault())
+    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) {
+        Text(formatter.format(Instant.ofEpochSecond(points.first().timestamp)),style=MaterialTheme.typography.labelSmall)
+        Text(formatter.format(Instant.ofEpochSecond(points.last().timestamp)),style=MaterialTheme.typography.labelSmall)
+    }
+    Text(s.tr("Kursintervall: ","Candle interval: ")+when(b.intervalMinutes){1440->s.tr("1 Tag","1 day");240->s.tr("4 Stunden","4 hours");60->s.tr("1 Stunde","1 hour");else->"${b.intervalMinutes} min"},style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+}
+
+@Composable private fun TodoEditor(
+    todo:Todo,s:Settings,exists:Boolean,onDismiss:()->Unit,
+    onConfirm:(Todo)->Unit,onDelete:()->Unit
+) {
+    var title by remember(todo.id){mutableStateOf(todo.title)}
+    AlertDialog(onDismissRequest=onDismiss,
+        title={Text(if(exists)s.tr("Aufgabe bearbeiten","Edit task") else s.tr("Neue Aufgabe","New task"))},
+        text={Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
+            OutlinedTextField(value=title,onValueChange={title=it.take(200)},label={Text(s.tr("Aufgabe","Task"))},modifier=Modifier.fillMaxWidth(),minLines=1,maxLines=3)
+            if(exists)TextButton(onClick=onDelete){Text(s.tr("Aufgabe löschen","Delete task"),color=MaterialTheme.colorScheme.error)}
+        }},
+        confirmButton={TextButton(enabled=title.isNotBlank(),onClick={onConfirm(todo.copy(title=title.trim()))}){Text(s.tr("Speichern","Save"))}},
+        dismissButton={TextButton(onClick=onDismiss){Text(s.tr("Abbrechen","Cancel"))}})
+}
+
+@Composable
+private fun SettingsScreen(
+    s:Settings,onChange:(Settings)->Unit,repo:DataRepository,calendarPermission:Boolean,
+    requestCalendar:()->Unit,
+    section:SettingsSection?,onSection:(SettingsSection?)->Unit,
+    accounts:List<MailAccount>,mailStoreFailed:Boolean,mailRepo:MailRepository,onSaveAccounts:(List<MailAccount>)->Boolean,
+    onSave:()->Unit,onExport:(BackupKind,BackupFormat)->Unit,onImport:(BackupKind,BackupFormat)->Unit
+) {
+    val context=LocalContext.current
+    val scope=rememberCoroutineScope()
+    var query by remember { mutableStateOf("") }
+    var places by remember { mutableStateOf(Load<List<Location>>()) }
+    var calendars by remember(calendarPermission) { mutableStateOf(Load<List<CalendarEntry>>()) }
+    var newFeed by remember { mutableStateOf(Feed("","")) }
+    var editingFeed by remember { mutableStateOf<Int?>(null) }
+    var feedError by remember { mutableStateOf("") }
+    LaunchedEffect(calendarPermission,section) {
+        if(calendarPermission && section==SettingsSection.CALENDAR) {
+            calendars=Load(running=true)
+            try {calendars=Load(withContext(Dispatchers.IO){readCalendars(context)})}
+            catch(e:CancellationException){throw e}
+            catch(e:Exception){calendars=Load(error=e.localizedMessage ?: "Calendar error")}
+        }
+    }
+    val pendingFeed=editingFeed!=null || newFeed.url.isNotBlank() || newFeed.name.isNotBlank() ||
+        newFeed.keywords.isNotBlank() || newFeed.exclude.isNotBlank()
+    var leaveFeed by remember { mutableStateOf(false) }
+    fun backToSections(){
+        if(section==SettingsSection.NEWS && pendingFeed)leaveFeed=true
+        else onSection(null)
+    }
+    BackHandler(enabled=section!=null){backToSections()}
+    if(leaveFeed)AlertDialog(onDismissRequest={leaveFeed=false},
+        title={Text(s.tr("Feed-Entwurf verwerfen?","Discard feed draft?"))},
+        text={Text(s.tr("Nicht übernommene Änderungen am Feed gehen verloren. Andere Einstellungen bleiben erhalten.","Unapplied feed edits will be lost. Other settings are kept."))},
+        confirmButton={TextButton(onClick={newFeed=Feed("","");editingFeed=null;feedError="";leaveFeed=false;onSection(null)}){Text(s.tr("Verwerfen","Discard"))}},
+        dismissButton={TextButton(onClick={leaveFeed=false}){Text(s.tr("Weiter bearbeiten","Keep editing"))}})
+    Column(Modifier.fillMaxSize()) {
+        if(section!=null)Row(Modifier.fillMaxWidth().padding(horizontal=8.dp),verticalAlignment=Alignment.CenterVertically){
+            TextButton(onClick={backToSections()},colors=backgroundButtonColors()){Text(s.tr("← Kategorien","← Categories"))}
+        }
+        val sectionScroll=remember(section){androidx.compose.foundation.ScrollState(0)}
+        Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(sectionScroll).padding(16.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
+            if(section==null){
+                Text(s.tr("Einstellungen","Settings"),style=MaterialTheme.typography.headlineSmall,fontWeight=FontWeight.Bold)
+                SettingsSection.entries.chunked(2).forEach{group->
+                    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(10.dp)){
+                        group.forEach{item->
+                            OutlinedCard(onClick={onSection(item)},modifier=Modifier.weight(1f).heightIn(min=76.dp),colors=CardDefaults.outlinedCardColors(containerColor=MaterialTheme.colorScheme.surface,contentColor=MaterialTheme.colorScheme.onSurface)){
+                                Row(Modifier.fillMaxWidth().padding(12.dp),verticalAlignment=Alignment.CenterVertically){
+                                    Text(s.tr(item.de,item.en),Modifier.weight(1f),fontWeight=FontWeight.SemiBold,style=MaterialTheme.typography.titleSmall)
+                                    Text("›",color=MaterialTheme.colorScheme.primary,fontSize=22.sp)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            if(section==SettingsSection.GENERAL)Panel(s.tr("Allgemein","General")){
+                OutlinedTextField(s.userName,{onChange(s.copy(userName=it.take(60)))},label={Text(s.tr("Vorname (optional)","First name (optional)"))},modifier=Modifier.fillMaxWidth(),singleLine=true)
+                Text(s.tr("Sprache","Language"),fontWeight=FontWeight.SemiBold)
+                ChoiceRow(listOf("de" to "Deutsch","en" to "English"),s.language){onChange(s.copy(language=it))}
+                CheckRow(s.tr("Leere Module ausblenden","Hide empty modules"),s.hideEmpty){onChange(s.copy(hideEmpty=it))}
+            }
+            if(section==SettingsSection.APPEARANCE)Panel(s.tr("Darstellung","Appearance"),info=s.tr("Vier Farben mit Farbton, Sättigung und Helligkeit frei einstellen. Hintergrund- und Kartenschrift werden separat auf ausreichenden Kontrast geprüft.","Choose four colors using hue, saturation and lightness. Text contrast on the background and cards is checked separately.")){
+                AppearanceSettings(s,onChange)
+                HorizontalDivider()
+                ModuleColorSettings(s,onChange)
+            }
+            if(section==SettingsSection.REFRESH)Panel(s.tr("Aktualisierungsintervalle","Refresh intervals"),info=s.tr("Automatischer Abruf nur bei geöffneter App. Beim Start und über Aktualisieren werden die Daten auch unabhängig vom Intervall geladen.","Automatic polling only while the app is visible. Opening the app and tapping Refresh also update the data.")){
+
+
+                IntervalPicker(s,s.tr("Wetter und Pendeln","Weather and commute"),s.intervals.weather){onChange(s.copy(intervals=s.intervals.copy(weather=it)))}
+                IntervalPicker(s,s.tr("Kalender","Calendars"),s.intervals.calendar){onChange(s.copy(intervals=s.intervals.copy(calendar=it)))}
+                IntervalPicker(s,"Bitcoin",s.intervals.bitcoin){onChange(s.copy(intervals=s.intervals.copy(bitcoin=it)))}
+                IntervalPicker(s,s.tr("Nachrichten","News"),s.intervals.news){onChange(s.copy(intervals=s.intervals.copy(news=it)))}
+                IntervalPicker(s,"E-Mail",s.intervals.mail){onChange(s.copy(intervals=s.intervals.copy(mail=it)))}
+            }
+            if(section==SettingsSection.DASHBOARD)Panel(s.tr("Dashboard","Dashboard"),info=s.tr("Module aktivieren und mit den Pfeilen sortieren.","Enable modules and reorder with the arrows.")){
+
+
+                val visible=s.dashboardModules
+                visible.forEachIndexed{i,c->
+                    Row(verticalAlignment=Alignment.CenterVertically){
+                        Checkbox(checked=c.enabled,onCheckedChange={v->onChange(s.copy(modules=s.modules.map{if(it.module==c.module)it.copy(enabled=v) else it}))})
+                        Text(s.moduleName(c.module),Modifier.weight(1f))
+                        TextButton(enabled=i>0,onClick={onChange(s.copy(modules=move(visible,i,i-1)+s.modules.filter{it.module==Module.WASTE}))}){Text("↑",fontSize=20.sp)}
+                        TextButton(enabled=i<visible.lastIndex,onClick={onChange(s.copy(modules=move(visible,i,i+1)+s.modules.filter{it.module==Module.WASTE}))}){Text("↓",fontSize=20.sp)}
+                    }
+                }
+            }
+            if(section==SettingsSection.LISTS)Panel(s.tr("Listen","Lists")){
+                CheckRow(s.tr("To-do: automatisch nach oben scrollen","To-do: automatically scroll to top"),s.todoAutoScroll){onChange(s.copy(todoAutoScroll=it))}
+                CheckRow(s.tr("Einkauf: automatisch nach oben scrollen","Shopping: automatically scroll to top"),s.shoppingAutoScroll){onChange(s.copy(shoppingAutoScroll=it))}
+                Text(s.tr("Höhe der Einkaufsliste","Shopping list height")+" · ${s.shoppingListHeight} dp",fontWeight=FontWeight.SemiBold)
+                Slider(value=shoppingHeightOptions.indexOf(s.shoppingListHeight).coerceAtLeast(0).toFloat(),
+                    onValueChange={onChange(s.copy(shoppingListHeight=shoppingHeightOptions[it.roundToInt().coerceIn(shoppingHeightOptions.indices)]))},
+                    valueRange=0f..shoppingHeightOptions.lastIndex.toFloat(),steps=shoppingHeightOptions.size-2)
+                Text(s.tr("Die ausgewählte Höhe begrenzt den scrollbaren Listenbereich. To-do-Aufgaben werden direkt gelöscht; die letzte Aktion kann kurz rückgängig gemacht werden.",
+                    "The selected height limits the scrollable list. Tasks are deleted directly; the most recent action can briefly be undone."),style=MaterialTheme.typography.bodySmall)
+            }
+            if(section==SettingsSection.WEATHER)Panel(s.tr("Wetter und Pendeln","Weather and commute"),info=s.tr("Open-Meteo erhält nur die gewählten Ortskoordinaten, kein GPS-Standort.", "Open-Meteo receives the selected coordinates, not your GPS location.")){
+                var choosingSecond by remember{mutableStateOf(false)}
+                ChoiceRow(listOf("1" to s.tr("Standort 1","Location 1"),"2" to s.tr("Standort 2","Location 2")),if(choosingSecond)"2" else "1"){
+                    choosingSecond=it=="2";query="";places=Load()
+                }
+                Text((if(choosingSecond)s.secondLocation else s.location)?.name ?: s.tr("Kein Standort gewählt","No location selected"),fontWeight=FontWeight.SemiBold)
+                if(choosingSecond&&s.secondLocation!=null)TextButton(onClick={onChange(s.copy(secondLocation=null))}){Text(s.tr("Zweiten Standort entfernen","Remove second location"))}
+                OutlinedTextField(query,{query=it;places=Load()},label={Text(s.tr("Stadt oder Ort","Town or city"))},modifier=Modifier.fillMaxWidth(),singleLine=true)
+                Button(enabled=query.trim().length>=2&&!places.running,onClick={
+                    val q=query.trim();val target=choosingSecond;places=Load(running=true)
+                    scope.launch {
+                        try {
+                            val result=withContext(Dispatchers.IO){repo.searchPlaces(q)}
+                            if(query.trim()==q&&choosingSecond==target)places=Load(result)
+                        }catch(e:CancellationException){throw e}
+                        catch(e:Exception){if(query.trim()==q&&choosingSecond==target)places=Load(error=e.localizedMessage ?: "Network error")}
+                    }
+                }){Text(s.tr("Ort suchen","Search location"))}
+                Status(places,s)
+                places.data?.let { list ->
+                    if(list.isEmpty())Text(s.tr("Kein Ort gefunden.","No locations found."))
+                    list.forEach{loc->
+                        TextButton(onClick={onChange(if(choosingSecond)s.copy(secondLocation=loc) else s.copy(location=loc));places=Load();query=""}){Text(loc.name)}
+                    }
+                }
+                HorizontalDivider()
+                Row(verticalAlignment=Alignment.CenterVertically){
+                    Text(s.tr("Pendlerwetter","Commute weather"),Modifier.weight(1f),fontWeight=FontWeight.SemiBold)
+                    InfoButton(s.tr("Pendlerwetter","Commute weather"),s.tr("Die Pendlerprognose verwendet immer Standort 1.","Commute forecast always uses location 1."))
+                }
+                CommuteMode.entries.chunked(2).forEach{modes->
+                    Row(horizontalArrangement=Arrangement.spacedBy(6.dp)){
+                        modes.forEach{mode->FilterChip(selected=s.commuteMode==mode,onClick={onChange(s.copy(commuteMode=mode))},label={Text(mode.icon+" "+s.tr(mode.de,mode.en))},modifier=Modifier.weight(1f))}
+                    }
+                }
+                OutlinedTextField(s.commuteThere,{onChange(s.copy(commuteThere=it.take(5)))},label={Text(s.tr("Hinfahrt (HH:MM)","Outbound (HH:MM)"))},modifier=Modifier.fillMaxWidth(),singleLine=true,isError=!validTime(s.commuteThere))
+                DurationField(s,s.tr("Fahrtdauer Hinfahrt (min)","Outbound duration (min)"),s.commuteThereMinutes){onChange(s.copy(commuteThereMinutes=it))}
+                OutlinedTextField(s.commuteBack,{onChange(s.copy(commuteBack=it.take(5)))},label={Text(s.tr("Rückfahrt (HH:MM)","Return (HH:MM)"))},modifier=Modifier.fillMaxWidth(),singleLine=true,isError=!validTime(s.commuteBack))
+                DurationField(s,s.tr("Fahrtdauer Rückfahrt (min)","Return duration (min)"),s.commuteBackMinutes){onChange(s.copy(commuteBackMinutes=it))}
+                CheckRow(s.tr("7-Tage-Vorhersage anzeigen","Show 7-day forecast"),s.showWeeklyForecast){onChange(s.copy(showWeeklyForecast=it))}
+                CheckRow(s.tr("36-Stunden-Verlauf anzeigen","Show 36-hour forecast"),s.showHourlyForecast){onChange(s.copy(showHourlyForecast=it))}
+
+
+            }
+            if(section==SettingsSection.CALENDAR)Panel(s.tr("Kalenderquellen","Calendar sources")){
+                Text(s.tr("Android-Systemkalender","Android system calendars"),fontWeight=FontWeight.SemiBold)
+                if(!calendarPermission)EmptyAction(s.tr("Optional: Lesezugriff für Kalender auf diesem Gerät.","Optional: read access to calendars on this device."),s.tr("Zugriff erlauben","Grant access"),requestCalendar)
+                else {
+                    Status(calendars,s)
+                    calendars.data?.distinctBy{it.key}?.forEach { entry ->
+                        Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)){
+                            CalendarColorDot(entry.color)
+                            Checkbox(checked=entry.key in s.selectedAndroidCalendars,onCheckedChange={v->onChange(s.withAndroidCalendars(toggle(s.selectedAndroidCalendars,entry.key,v)))})
+                            Column(Modifier.weight(1f)){Text(entry.key.name); Text(entry.key.account,style=MaterialTheme.typography.labelSmall)}
+                        }
+                    }
+                    if(calendars.data?.isEmpty()==true)Text(s.tr("Keine Kalender auf dem Gerät gefunden.","No calendars found on this device."))
+                    calendars.data?.let{list->
+                        val missing=s.selectedAndroidCalendars.filterNot{key->list.any{it.key==key}}
+                        if(missing.isNotEmpty()){
+                            Text(s.tr("Gesicherte Kalender nicht gefunden. Bitte neu zuordnen:","Saved calendars not found. Please reselect:"),color=MaterialTheme.colorScheme.error)
+                            missing.forEach{key->
+                                Row(verticalAlignment=Alignment.CenterVertically){
+                                    Text(key.name,Modifier.weight(1f))
+                                    TextButton(onClick={onChange(s.withAndroidCalendars(s.selectedAndroidCalendars-key))}){Text(s.tr("Entfernen","Remove"))}
+                                }
+                            }
+                        }
+                    }
+                }
+                HorizontalDivider()
+                InternetCalendarSettings(s,onChange)
+                HorizontalDivider()
+                Text(s.tr("Kalender-Vorschau","Calendar preview"),fontWeight=FontWeight.SemiBold)
+                var dayMenu by remember{mutableStateOf(false)}
+                Box{
+                    OutlinedButton(onClick={dayMenu=true},modifier=Modifier.fillMaxWidth()){
+                        Text(if(s.calendarDays==1)s.tr("Nur heute","Today only") else "${s.calendarDays} "+s.tr("Tage","days"));Text(" ▾")
+                    }
+                    DropdownMenu(expanded=dayMenu,onDismissRequest={dayMenu=false}){
+                        calendarDayOptions.forEach{n->DropdownMenuItem(text={Text(if(n==1)s.tr("Nur heute","Today only") else "$n "+s.tr("Tage","days"))},onClick={dayMenu=false;onChange(s.copy(calendarDays=n))})}
+                    }
+                }
+            }
+            if(section==SettingsSection.BITCOIN)Panel("Bitcoin",info=s.tr("Kraken: öffentlicher Kursabruf; kein Konto, kein Handel.","Kraken: public market data; no account or trading.")){
+                ChoiceRow(listOf("EUR" to "EUR","USD" to "USD"),s.currency){onChange(s.copy(currency=it))}
+                BitcoinPeriodPicker(s){onChange(s.copy(bitcoinPeriod=it))}
+
+
+            }
+            if(section==SettingsSection.NEWS)Panel(s.tr("Nachrichtenquellen","News sources"),info=s.tr("RSS/Atom: HTTPS-Adresse und optional Schlagwörter eingeben. Mehrere Wörter durch Kommas trennen (ODER). Die maximale Artikelzahl gilt für jeden Feed einzeln.","Enter an HTTPS RSS/Atom URL and optional comma-separated keywords (OR). The maximum applies separately to each feed.")){
+
+
+                s.feeds.forEachIndexed{idx,f->
+                    if(idx>0)HorizontalDivider()
+                    Row(verticalAlignment=Alignment.CenterVertically){
+                        Column(Modifier.weight(1f)){
+                            Text(f.name,fontWeight=FontWeight.SemiBold)
+                            Text(f.url,style=MaterialTheme.typography.bodySmall)
+                            if(f.keywords.isNotBlank())Text("+ "+f.keywords,style=MaterialTheme.typography.labelSmall)
+                            if(f.exclude.isNotBlank())Text("− "+f.exclude,style=MaterialTheme.typography.labelSmall)
+                        }
+                        TextButton(onClick={newFeed=f;editingFeed=idx;feedError=""}){Text(s.tr("Bearbeiten","Edit"))}
+                        TextButton(onClick={onChange(s.copy(feeds=s.feeds.filterIndexed{i,_->i!=idx}));newFeed=Feed("","");editingFeed=null}){Text("×")}
+                    }
+                    FeedLimitPicker(s,f.limit,enabled=editingFeed==null) { limit ->
+                        onChange(s.copy(feeds=s.feeds.mapIndexed{i,feed->if(i==idx)feed.copy(limit=limit) else feed}))
+                    }
+                }
+                HorizontalDivider()
+                Text(if(editingFeed==null)s.tr("Neue Quelle","New source") else s.tr("Quelle bearbeiten","Edit source"),fontWeight=FontWeight.SemiBold)
+                OutlinedTextField(newFeed.name,{newFeed=newFeed.copy(name=it.take(100))},label={Text(s.tr("Name","Name"))},modifier=Modifier.fillMaxWidth(),singleLine=true)
+                OutlinedTextField(newFeed.url,{newFeed=newFeed.copy(url=it.take(2048));feedError=""},label={Text("https://…")},modifier=Modifier.fillMaxWidth(),singleLine=true)
+                OutlinedTextField(newFeed.keywords,{newFeed=newFeed.copy(keywords=it.take(500))},label={Text(s.tr("Suchbegriffe (optional)","Keywords (optional)"))},modifier=Modifier.fillMaxWidth())
+                OutlinedTextField(newFeed.exclude,{newFeed=newFeed.copy(exclude=it.take(500))},label={Text(s.tr("Ausschließen (optional)","Exclude (optional)"))},modifier=Modifier.fillMaxWidth())
+                FeedLimitPicker(s,newFeed.limit){limit->newFeed=newFeed.copy(limit=limit)}
+                if(feedError.isNotBlank())Text(feedError,color=MaterialTheme.colorScheme.error)
+                Button(onClick={
+                    val url=newFeed.url.trim()
+                    if(!validHttps(url))feedError=s.tr("Gültige HTTPS-Adresse erforderlich.","A valid HTTPS URL is required.")
+                    else if(s.feeds.size>=25 && editingFeed==null)feedError=s.tr("Maximal 25 Quellen.","Maximum 25 sources.")
+                    else {
+                        val saved=newFeed.copy(name=newFeed.name.trim().ifBlank{Uri.parse(url).host ?: "RSS"},url=url)
+                        val selected=editingFeed
+                        val feeds=if(selected==null) s.feeds+saved else s.feeds.mapIndexed{i,f->if(i==selected)saved else f}
+                        onChange(s.copy(feeds=feeds))
+                        newFeed=Feed("","");editingFeed=null;feedError=""
+                    }
+                }) {Text(if(editingFeed==null)s.tr("Feed hinzufügen","Add feed") else s.tr("Änderung übernehmen","Apply change"))}
+                if(pendingFeed)TextButton(onClick={newFeed=Feed("","");editingFeed=null;feedError=""}){Text(s.tr("Bearbeiten abbrechen","Cancel edit"))}
+            }
+            if(section==SettingsSection.MAIL)Panel(s.tr("E-Mail-Konten (IMAP)","Email accounts (IMAP)"),info=s.tr(
+                "Bis zu 10 Konten. Nur IMAP mit TLS (meist Port 993). Konten werden sofort separat verschlüsselt gespeichert. Manche Anbieter benötigen ein App-Passwort. OAuth2, Versand und unverschlüsselte Verbindungen werden nicht unterstützt.",
+                "Up to 10 accounts. IMAP over TLS only (usually port 993). Accounts are encrypted separately when saved. Some providers require an app password. OAuth2, sending email and unencrypted connections are not supported.")){
+                MailSettings(s,accounts,mailStoreFailed,mailRepo,onSaveAccounts)
+            }
+            if(section==SettingsSection.ABOUT)Panel(s.tr("Über die App","About")){
+                Text("DailCo 0.9.0",style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold)
+                Text(s.tr(ABOUT_DESCRIPTION_DE,ABOUT_DESCRIPTION_EN))
+                HorizontalDivider()
+                Text(s.tr("Versionsänderungen","Changelog"),fontWeight=FontWeight.SemiBold)
+                Text("0.9.0",fontWeight=FontWeight.SemiBold)
+                Text(s.tr("Universelle Kalenderquellen, direkter iCal-Abruf, kompakte Kachelzusammenfassungen, einstellbares Scrollen und Einkaufslistenhöhe, direktes Löschen von Aufgaben, 36-Stunden-Wetter und ausführliche App-Informationen.",
+                    "Universal calendar sources, direct iCal retrieval, compact tile summaries, configurable scrolling and shopping list height, direct task deletion, 36-hour weather and extended app information."))
+                Text("0.8.0",fontWeight=FontWeight.SemiBold)
+                Text(s.tr("Kachelfarben und Schalter, Suche in Listen, Notizen, zweiter Wetterort, Tagesverlauf und Resttagesrisiko, Pendler-Symbole, Nachrichten mit Datum und Sortierung, Bitcoin-Graph mit Werten, Kalendertermine, verschlüsselte Komplettsicherung.","Tile colors and toggles, list search, notes, second weather location, hourly forecast and remaining-day precipitation, commute icons, news dates and sorting, Bitcoin chart values, calendar event creation, encrypted full backup."))
+                HorizontalDivider()
+                Text("0.7.1 · "+s.tr("CSV-Import und -Export für Listen.","CSV import and export for lists."))
+                Text("0.7.0 · "+s.tr("Einkaufskategorien, Sortierung, separate Sicherungen, Kalendervorschau.","Shopping categories, sorting, separate backups, calendar preview."))
+                Text("0.6.0 · "+s.tr("Eigene Farben, Einkaufsliste, Pendler-Fahrtdauer.","Custom colors, shopping list, commute duration."))
+            }
+            if(section==SettingsSection.BACKUP)Panel(s.tr("Datensicherung","Backup"),info=s.tr("Eine versionierte JSON-Datei sichert Dashboard-Einstellungen, RSS-Listen inklusive Artikellimits, Kalenderzuordnungen, Aktualisierungsintervalle, Farben, To-do- und Einkaufsliste sowie Notizen. Persönliche Daten geschützt aufbewahren. E-Mail-Konten, Passwörter, E-Mails, externe Kalenderdaten und Android-Berechtigungen sind nicht enthalten. Private iCal-Abonnementlinks sind nur in der verschlüsselten Komplettsicherung enthalten. E-Mail-Konten und vorhandene iCal-Abonnements bleiben beim normalen JSON-Import unverändert.","A versioned JSON file stores dashboard settings, feeds including article limits, calendar mappings, refresh intervals, colors, tasks, shopping list and notes. Keep it private. Email accounts, passwords, messages, external calendar data and Android permissions are not included. Private iCal subscription URLs are included only in encrypted full backups. Email accounts and existing iCal subscriptions are unchanged on ordinary JSON import.")){
+
+
+                OutlinedButton(onClick={onExport(BackupKind.ALL,BackupFormat.JSON)},modifier=Modifier.fillMaxWidth()){Text(s.tr("Einstellungen exportieren","Export settings"))}
+                OutlinedButton(onClick={onImport(BackupKind.ALL,BackupFormat.JSON)},modifier=Modifier.fillMaxWidth()){Text(s.tr("Sicherung importieren","Import backup"))}
+                HorizontalDivider()
+                Row(verticalAlignment=Alignment.CenterVertically){
+                    Text(s.tr("Verschlüsselte Komplettsicherung","Encrypted full backup"),Modifier.weight(1f),fontWeight=FontWeight.SemiBold)
+                    InfoButton(s.tr("Komplettsicherung","Full backup"),s.tr("Enthält Einstellungen, Listen, Notizen und IMAP-Konten samt Passwörtern. AES-256-GCM; eigenes Sicherungspasswort erforderlich. E-Mails und externe Kalenderdaten werden nicht gesichert. Die bisherige JSON-Sicherung bleibt ohne Zugangsdaten.","Includes settings, lists, notes and IMAP accounts with passwords. AES-256-GCM; separate backup password required. Messages and external calendar data are excluded. Regular JSON backup remains credential-free."))
+                }
+                OutlinedButton(onClick={onExport(BackupKind.ALL,BackupFormat.ENCRYPTED)},modifier=Modifier.fillMaxWidth()){Text(s.tr("Komplettsicherung exportieren","Export full backup"))}
+                OutlinedButton(onClick={onImport(BackupKind.ALL,BackupFormat.ENCRYPTED)},modifier=Modifier.fillMaxWidth()){Text(s.tr("Komplettsicherung importieren","Import full backup"))}
+
+                HorizontalDivider()
+                Row(verticalAlignment=Alignment.CenterVertically){
+                    Text(s.tr("Einkaufsliste","Shopping list"),Modifier.weight(1f),fontWeight=FontWeight.SemiBold)
+                    InfoButton(s.tr("Einkaufsliste","Shopping list"),s.tr(
+                        "CSV: in LibreOffice Calc öffnen, UTF-8 und Semikolon wählen, Artikel- und Kategorie-Spalten als Text importieren, Formeln nicht auswerten. Kopfzeile beibehalten, Priorität Ja/Nein. Neue Kategorien werden angelegt; vorhandene Kategorien und A–Z bleiben erhalten. JSON sichert zusätzlich leere Kategorien und Sortierung für ein anderes Gerät. Beide Formate ersetzen nur die Einträge dieser Liste nach Bestätigung.",
+                        "CSV: open in LibreOffice Calc, select UTF-8 and semicolon, import item and category columns as text, do not evaluate formulas. Keep the header and use Yes/No for priority. New categories are created; existing categories and A–Z are retained. JSON also backs up empty categories and sorting for another device. Both formats replace this list's entries only, after confirmation."))
+                }
+                ListBackupControls(s,BackupKind.SHOPPING,onExport,onImport)
+                HorizontalDivider()
+                Text(s.tr("To-do-Liste","To-do list"),fontWeight=FontWeight.SemiBold)
+                ListBackupControls(s,BackupKind.TODO,onExport,onImport)
+            }
+        }
+        Surface(color=MaterialTheme.colorScheme.surface,shadowElevation=4.dp){
+            Button(onClick=onSave,enabled=!pendingFeed,modifier=Modifier.fillMaxWidth().padding(16.dp)){Text(s.tr("Speichern und zurück","Save and return"))}
+        }
+    }
+}
+@Composable private fun ListBackupControls(s:Settings,kind:BackupKind,onExport:(BackupKind,BackupFormat)->Unit,onImport:(BackupKind,BackupFormat)->Unit) {
+    for(format in listOf(BackupFormat.CSV,BackupFormat.JSON)){
+        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){
+            OutlinedButton(onClick={onExport(kind,format)},modifier=Modifier.weight(1f)){Text(format.name+" "+s.tr("exportieren","export"))}
+            OutlinedButton(onClick={onImport(kind,format)},modifier=Modifier.weight(1f)){Text(format.name+" "+s.tr("importieren","import"))}
+        }
+    }
+}
+@Composable private fun DurationField(s:Settings,label:String,minutes:Int,onChange:(Int)->Unit) {
+    OutlinedTextField(if(minutes==0)"" else minutes.toString(),
+        {raw->onChange(raw.filter{it in '0'..'9'}.take(3).toIntOrNull() ?: 0)},
+        label={Text(label)},singleLine=true,modifier=Modifier.fillMaxWidth(),
+        keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number),
+        supportingText={Text(s.tr("1–180 Minuten","1–180 minutes"))},isError=!validCommuteDuration(minutes))
+}
+@Composable private fun CheckRow(label:String,checked:Boolean,onChange:(Boolean)->Unit) {
+    Row(verticalAlignment=Alignment.CenterVertically,modifier=Modifier.fillMaxWidth()){
+        Checkbox(checked=checked,onCheckedChange=onChange)
+        Text(label,Modifier.weight(1f),style=MaterialTheme.typography.bodyMedium)
+    }
+}
+@Composable private fun ChoiceRow(options:List<Pair<String,String>>,current:String,select:(String)->Unit) {
+    Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
+        options.forEach{(key,label)->FilterChip(selected=current==key,onClick={select(key)},label={Text(label)})}
+    }
+}
+private fun <T> move(list:List<T>,from:Int,to:Int):List<T> = list.toMutableList().apply{val item=removeAt(from);add(to,item)}
+private fun <T> toggle(list:List<T>,value:T,enabled:Boolean):List<T> = if(enabled)(list+value).distinct() else list-value
+
+private suspend fun waitForRefresh(minutes:Int):Boolean {
+    if(minutes==0)return false
+    delay(minutes*60_000L)
+    return true
+}
+
+@Composable
+private fun IntervalPicker(s:Settings,label:String,minutes:Int,onSelect:(Int)->Unit) {
+    var expanded by remember { mutableStateOf(false) }
+    fun display(n:Int)=if(n==0)s.tr("Beim Öffnen / manuell","On open / manual") else if(n>=60) s.tr("${n/60} Std.","${n/60} h") else "$n min"
+    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
+        Text(label,Modifier.weight(1f),style=MaterialTheme.typography.bodyMedium)
+        Box {
+            OutlinedButton(onClick={expanded=true}) { Text(display(minutes)+" ▾") }
+            DropdownMenu(expanded=expanded,onDismissRequest={expanded=false}) {
+                refreshOptions.forEach { n ->
+                    DropdownMenuItem(text={Text(display(n))},onClick={expanded=false;onSelect(n)})
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun FeedLimitPicker(s:Settings,limit:Int,enabled:Boolean=true,onSelect:(Int)->Unit) {
+    var expanded by remember { mutableStateOf(false) }
+    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
+        Text(s.tr("Max. Nachrichten","Max. articles"),Modifier.weight(1f),style=MaterialTheme.typography.bodyMedium)
+        Box {
+            OutlinedButton(enabled=enabled,onClick={expanded=true}){Text("$limit ▾")}
+            DropdownMenu(expanded=expanded,onDismissRequest={expanded=false},modifier=Modifier.heightIn(max=300.dp)) {
+                (1..MAX_FEED_LIMIT).forEach { n ->
+                    DropdownMenuItem(text={Text(n.toString())},onClick={expanded=false;onSelect(n)})
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CommuteDayPicker(s:Settings,offset:Int,onSelect:(Int)->Unit) {
+    val labels=listOf(s.tr("Heute","Today"),s.tr("Morgen","Tomorrow"),s.tr("Übermorgen","In 2 days"),s.tr("In 3 Tagen","In 3 days"))
+    for(row in 0..1) {
+        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+            for(i in (row*2)..(row*2+1)) {
+                FilterChip(selected=offset==i,onClick={onSelect(i)},label={Text(labels[i])},modifier=Modifier.weight(1f))
+            }
+        }
+    }
+}
+
+@Composable
+private fun WeatherCardContent(s:Settings,location:Location?,forecast:Load<Cached<Weather>>,now:ZonedDateTime,
+                               onWeekly:(Boolean)->Unit,onHourly:(Boolean)->Unit,onSettings:()->Unit){
+    if(location==null){
+        EmptyAction(s.tr("Noch kein Wetterstandort gewählt.","No weather location selected."),s.tr("Ort auswählen","Select location"),onSettings)
+        return
+    }
+    Text(location.name,style=MaterialTheme.typography.labelLarge)
+    Status(forecast,s)
+    forecast.data?.let{data->
+        val w=data.data
+        val today=w.localDate(now.toInstant())
+        val d=w.dayOn(today)
+        val remaining=w.remainingRain(now.toInstant())
+        Text("${symbol(w.code)}  ${number(w.now)} °C",style=MaterialTheme.typography.displaySmall,fontWeight=FontWeight.SemiBold)
+        Text(weatherDescription(w.code,s)+(if(d!=null)" · ${number(d.low)} – ${number(d.high)} °C" else ""))
+        Text(s.tr("Regen","Rain")+" "+risk(remaining.maxRain)+if(!remaining.complete)s.tr(" (unvollständig)"," (incomplete)") else "")
+        Text(s.tr("Wind","Wind")+" ${number(w.wind)} km/h")
+        HorizontalDivider()
+        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(12.dp)){
+            Column(Modifier.weight(1f)){
+                Text("↗ "+s.tr("Sonnenaufgang","Sunrise"),style=MaterialTheme.typography.labelMedium)
+                Text(d?.sunrise?.format(DateTimeFormatter.ofPattern("HH:mm")) ?: "—",style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold)
+            }
+            Column(Modifier.weight(1f)){
+                Text("↘ "+s.tr("Sonnenuntergang","Sunset"),style=MaterialTheme.typography.labelMedium)
+                Text(d?.sunset?.format(DateTimeFormatter.ofPattern("HH:mm")) ?: "—",style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold)
+            }
+        }
+        Text(s.tr("Aktuelles Wetter (Ortszeit): ","Current weather (local time): ")+(w.observedAt?.format(DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm")) ?: "—"),style=MaterialTheme.typography.labelSmall)
+        HorizontalDivider()
+        Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+            Text(s.tr("Nächste 36 Stunden","Next 36 hours"),Modifier.weight(1f),style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.SemiBold)
+            Switch(checked=s.showHourlyForecast,onCheckedChange=onHourly,modifier=Modifier.semantics{contentDescription=s.tr("36-Stunden-Verlauf anzeigen","Show 36-hour forecast")})
+        }
+        if(s.showHourlyForecast){
+            val hours=w.upcomingHours(now.toInstant())
+            if(hours.isEmpty())Text(s.tr("Keine Stundendaten","No hourly data"))
+            else LazyRow(horizontalArrangement=Arrangement.spacedBy(6.dp),state=rememberLazyListState()){
+                items(hours){hour->
+                    Column(Modifier.width(75.dp).padding(vertical=4.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(3.dp)){
+                        Text(hour.time.format(DateTimeFormatter.ofPattern("EE HH:mm",s.locale())),style=MaterialTheme.typography.labelMedium,fontWeight=FontWeight.Bold)
+                        Text(symbol(hour.code),fontSize=22.sp)
+                        Text("${number(hour.temp)} °C",style=MaterialTheme.typography.bodyMedium)
+                        Text("☔ "+risk(hour.rain),style=MaterialTheme.typography.labelSmall)
+                        Text("${number(hour.wind)} km/h",style=MaterialTheme.typography.labelSmall)
+                    }
+                }
+            }
+        }
+        HorizontalDivider()
+        Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+            Text(s.tr("7-Tage-Vorhersage","7-day forecast"),Modifier.weight(1f),style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.SemiBold)
+            Switch(checked=s.showWeeklyForecast,onCheckedChange=onWeekly,modifier=Modifier.semantics{contentDescription=s.tr("7-Tage-Vorhersage anzeigen","Show 7-day forecast")})
+        }
+        if(s.showWeeklyForecast)WeeklyForecast(w,today,s)
+        DataStamp(data,s,"Open-Meteo")
+    }
+}
+
+@Composable
+private fun WeeklyForecast(w:Weather,today:LocalDate,s:Settings) {
+    val color=MaterialTheme.colorScheme.onSurfaceVariant
+    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(4.dp)) {
+        Text(s.tr("Tag","Day"),Modifier.weight(1.4f),style=MaterialTheme.typography.labelSmall,color=color)
+        Text(s.tr("Min. / Max.","Low / high"),Modifier.weight(1.15f),style=MaterialTheme.typography.labelSmall,color=color,textAlign=TextAlign.End)
+        Text(s.tr("Niederschl.","Precip."),Modifier.weight(0.85f),style=MaterialTheme.typography.labelSmall,color=color,textAlign=TextAlign.End)
+    }
+    for(offset in 0L..6L) {
+        val date=today.plusDays(offset)
+        val day=w.dayOn(date)
+        HorizontalDivider()
+        Row(Modifier.fillMaxWidth().padding(vertical=2.dp),horizontalArrangement=Arrangement.spacedBy(4.dp),verticalAlignment=Alignment.CenterVertically) {
+            Column(Modifier.weight(1.4f)) {
+                Text(if(offset==0L)s.tr("Heute","Today")+" · "+date.format(DateTimeFormatter.ofPattern("dd.MM.")) else date.format(DateTimeFormatter.ofPattern("EEE, dd.MM.",s.locale())),style=MaterialTheme.typography.bodyMedium,fontWeight=FontWeight.Medium)
+                Text(if(day==null)s.tr("Keine Daten","No data") else symbol(day.code)+" "+weatherDescription(day.code,s),style=MaterialTheme.typography.labelSmall,color=color)
+            }
+            Text(if(day==null)"—" else "${number(day.low)} / ${number(day.high)} °C",Modifier.weight(1.15f),style=MaterialTheme.typography.bodyMedium,textAlign=TextAlign.End)
+            Text(risk(day?.risk ?: -1),Modifier.weight(0.85f),style=MaterialTheme.typography.bodyMedium,textAlign=TextAlign.End,color=color)
+        }
+    }
+}
+
+@Composable
+private fun NewsList(s:Settings,rows:List<Article>,onOpen:(Article)->Unit) {
+    val groups=remember(s.feeds,rows,s.newsNewestFirst){if(s.newsNewestFirst)listOf("" to rows.sortedByDescending{it.published ?: Long.MIN_VALUE}) else groupedNews(s.feeds,rows)}
+    val listState=rememberLazyListState()
+    val thumb=MaterialTheme.colorScheme.primary
+    val track=MaterialTheme.colorScheme.outlineVariant
+    Box(Modifier.fillMaxWidth()) {
+        LazyColumn(state=listState,modifier=Modifier.fillMaxWidth().heightIn(max=360.dp).padding(end=9.dp)){
+            groups.forEachIndexed{groupIndex,(source,articles)->
+                if(!s.newsNewestFirst)item(key="provider-$groupIndex-$source"){
+                    Column(Modifier.fillMaxWidth().padding(top=if(groupIndex>0)12.dp else 0.dp,bottom=3.dp)){
+                        Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+                            Text(source.ifBlank{s.tr("Unbekannte Quelle","Unknown source")},Modifier.weight(1f),
+                                style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.Bold)
+                            Text(articles.size.toString(),style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        HorizontalDivider(thickness=2.dp,color=MaterialTheme.colorScheme.primary)
+                    }
+                }
+                articles.forEachIndexed{index,article->
+                    item(key="article-$groupIndex-$index-${article.link}"){
+                        Column(Modifier.fillMaxWidth().padding(vertical=6.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
+                            if(index>0)HorizontalDivider()
+                            val date=article.published?.let{Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm",s.locale()))}
+                                ?: s.tr("Datum unbekannt","Unknown date")
+                            Text((if(s.newsNewestFirst)article.source+" · " else "")+date,style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(article.title,fontWeight=FontWeight.Medium)
+                            if(article.link.isNotBlank())TextButton(onClick={onOpen(article)}){
+                                Text(s.tr("Artikel öffnen","Open article")+" ↗")
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        Canvas(Modifier.matchParentSize()){
+            if(listState.canScrollForward||listState.canScrollBackward){
+                val info=listState.layoutInfo
+                val count=info.totalItemsCount
+                if(count>0 && size.height>0f){
+                    val barWidth=3.dp.toPx()
+                    val h=size.height
+                    val visible=info.visibleItemsInfo.size.coerceAtLeast(1)
+                    val thumbHeight=(h*visible/count).coerceIn(minOf(24.dp.toPx(),h),h)
+                    val maxFirst=(count-visible).coerceAtLeast(1)
+                    val fraction=when{
+                        !listState.canScrollBackward->0f
+                        !listState.canScrollForward->1f
+                        else->(listState.firstVisibleItemIndex.toFloat()/maxFirst).coerceIn(0f,1f)
+                    }
+                    val x=size.width-barWidth
+                    drawRoundRect(track,Offset(x,0f),Size(barWidth,h),CornerRadius(barWidth/2))
+                    drawRoundRect(thumb,Offset(x,(h-thumbHeight)*fraction),Size(barWidth,thumbHeight),CornerRadius(barWidth/2))
+                }
+            }
+        }
+    }
+}
