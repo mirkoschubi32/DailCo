@@ -64,13 +64,15 @@ data class Weather(
         val departure=byTime[start.truncatedTo(ChronoUnit.HOURS)]?.singleOrNull()
         val precipitationCode=matching.map{it.code}.filter{it in 51..99}.maxOrNull()
         return RideForecast(start,end,departure,knownRisks.maxOrNull() ?: -1,
-            knownRisks.size==endpoints.size,precipitationCode ?: departure?.code ?: -1,endpoints)
+            knownRisks.size==endpoints.size,precipitationCode ?: departure?.code ?: -1,endpoints,
+            listOfNotNull(departure)+matching)
     }
 }
 data class RemainingRain(val maxRain:Int,val complete:Boolean)
 data class RideForecast(
     val start:LocalDateTime,val end:LocalDateTime,val departure:Hour?,
-    val maxRain:Int,val complete:Boolean,val code:Int,val intervalEnds:List<LocalDateTime>
+    val maxRain:Int,val complete:Boolean,val code:Int,val intervalEnds:List<LocalDateTime>,
+    val conditionHours:List<Hour> = emptyList()
 )
 data class PricePoint(val timestamp: Long, val close: Double)
 data class Bitcoin(val price: Double, val change: Double, val points: List<PricePoint>, val intervalMinutes: Int, val partial: Boolean)
@@ -90,7 +92,7 @@ object Net {
             try {
                 c.connectTimeout = 8000; c.readTimeout = 12000
                 c.instanceFollowRedirects = false
-                c.setRequestProperty("User-Agent", "DailCo/0.9.0 (Android)")
+                c.setRequestProperty("User-Agent", "DailCo/${BuildConfig.VERSION_NAME} (Android)")
                 val code = c.responseCode
                 if (code in 300..399) {
                     val location = c.getHeaderField("Location") ?: error("Redirect ohne Ziel")

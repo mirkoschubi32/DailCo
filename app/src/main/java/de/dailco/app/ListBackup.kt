@@ -6,7 +6,7 @@ import java.text.Collator
 import java.util.Locale
 import java.util.UUID
 
-internal enum class BackupKind(val id:String) { ALL("settings"), SHOPPING("shopping"), TODO("todo") }
+internal enum class BackupKind(val id:String) { ALL("settings"), SHOPPING("shopping"), TODO("todo"), NEWS("news") }
 
 internal fun validCategory(name:String,categories:List<String>,except:String?=null):Boolean =
     name.isNotBlank() && name==name.trim() && name.length<=MAX_CATEGORY_LENGTH &&
@@ -46,16 +46,38 @@ internal fun exportList(s:Settings,kind:BackupKind):String {
             .put("alphabetical",s.shoppingAlphabetical)
             .put("items",JSONArray(s.shopping.map{JSONObject().put("title",it.title).put("category",it.category).put("prioritized",it.prioritized)}))
         BackupKind.TODO -> j.put("items",JSONArray(s.todos.map{JSONObject().put("title",it.title).put("completed",it.completed)}))
+        BackupKind.NEWS -> j.put("items",JSONArray(s.feeds.map{feedJson(it)}))
         // Private iCal links may contain access tokens. Only encrypted full backups include them.
         BackupKind.ALL -> return s.json().apply{remove("calendarSubscriptions")}.toString(2)
     }
     return j.toString(2)
 }
 
-internal data class ListImport(val kind:BackupKind,val shopping:List<ShoppingItem> = emptyList(),val categories:List<String> = emptyList(),val alphabetical:Boolean=false,val todos:List<Todo> = emptyList()) {
-    val count get()=if(kind==BackupKind.SHOPPING)shopping.size else todos.size
-    fun applyTo(s:Settings)=if(kind==BackupKind.SHOPPING)s.copy(shopping=shopping,shoppingCategories=categories,shoppingAlphabetical=alphabetical)
-        else s.copy(todos=todos)
+internal data class ListImport(val kind:BackupKind,val shopping:List<ShoppingItem> = emptyList(),val categories:List<String> = emptyList(),val alphabetical:Boolean=false,val todos:List<Todo> = emptyList(),val feeds:List<Feed> = emptyList()) {
+    val count get()=when(kind){BackupKind.SHOPPING->shopping.size;BackupKind.TODO->todos.size;BackupKind.NEWS->feeds.size;BackupKind.ALL->error("Not a list backup")}
+    fun applyTo(s:Settings)=when(kind){
+        BackupKind.SHOPPING->s.copy(shopping=shopping,shoppingCategories=categories,shoppingAlphabetical=alphabetical)
+        BackupKind.TODO->s.copy(todos=todos)
+        BackupKind.NEWS->s.copy(feeds=feeds)
+        BackupKind.ALL->error("Not a list backup")
+    }
+}
+
+internal fun feedJson(feed:Feed)=JSONObject().put("name",feed.name).put("url",feed.url).put("keywords",feed.keywords).put("exclude",feed.exclude).put("limit",feed.limit)
+
+internal fun checkedFeed(name:String,url:String,keywords:String,exclude:String,limit:Int):Feed {
+    val cleanUrl=url.trim()
+    require(validHttps(cleanUrl)){"Nur gültige HTTPS-Adressen / Valid HTTPS URLs only"}
+    require(name.length<=100&&keywords.length<=500&&exclude.length<=500){"Text zu lang / Text too long"}
+    require(limit in 1..MAX_FEED_LIMIT){"Ungültige Artikelanzahl / Invalid article limit"}
+    return Feed(name,cleanUrl,keywords,exclude,limit)
+}
+
+private fun readFeed(item:JSONObject):Feed {
+    fun text(field:String)=item.get(field) as? String ?: error("Ungültiger Text / Invalid text")
+    val limit=item.get("limit") as? Number ?: error("Ungültige Artikelanzahl / Invalid article limit")
+    require(limit.toDouble() in 1.0..MAX_FEED_LIMIT.toDouble()&&limit.toDouble()==limit.toInt().toDouble())
+    return checkedFeed(text("name"),text("url"),text("keywords"),text("exclude"),limit.toInt())
 }
 
 internal fun decodeList(raw:String,kind:BackupKind):ListImport {
@@ -63,8 +85,9 @@ internal fun decodeList(raw:String,kind:BackupKind):ListImport {
     val j=JSONObject(raw)
     require(j.getString("format")=="DailCo-${kind.id}" && j.getInt("schema")==1) { "Falsches Dateiformat / Wrong file format" }
     val rows=j.getJSONArray("items")
-    val limit=if(kind==BackupKind.SHOPPING)MAX_SHOPPING_ITEMS else 200
+    val limit=when(kind){BackupKind.SHOPPING->MAX_SHOPPING_ITEMS;BackupKind.TODO->200;BackupKind.NEWS->MAX_FEEDS;BackupKind.ALL->error("Not a list backup")}
     require(rows.length()<=limit) { "Zu viele Einträge / Too many entries" }
+    if(kind==BackupKind.NEWS)return ListImport(kind,feeds=List(rows.length()){readFeed(rows.getJSONObject(it))})
     fun title(item:JSONObject):String {
         val t=(item.get("title") as? String ?: error("Titel muss Text sein / Title must be text")).trim()
         require(t.isNotEmpty()&&t.length<=200) { "Ungültiger Eintrag / Invalid entry" }

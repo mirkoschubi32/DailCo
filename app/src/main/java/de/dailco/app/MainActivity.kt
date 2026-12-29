@@ -385,7 +385,7 @@ private fun DailCo(store:SettingsStore,repo:DataRepository,mailStore:MailAccount
                             }
                             else {
                                 backupKindName=kind.name
-                                val name=when(kind){BackupKind.ALL->"DailCo_Backup";BackupKind.SHOPPING->"DailCo_Einkaufsliste";BackupKind.TODO->"DailCo_Todo"}
+                                val name=when(kind){BackupKind.ALL->"DailCo_Backup";BackupKind.SHOPPING->"DailCo_Einkaufsliste";BackupKind.TODO->"DailCo_Todo";BackupKind.NEWS->"DailCo_Nachrichtenquellen"}
                                 val filename="${name}_${LocalDate.now()}.${format.extension}"
                                 if(format==BackupFormat.CSV)exportCsvFile.launch(filename) else exportJson.launch(filename)
                             }
@@ -439,7 +439,7 @@ private fun DailCo(store:SettingsStore,repo:DataRepository,mailStore:MailAccount
                                 Module.NOTES -> "${s.notes.size} "+s.tr("Notizen","notes")
                             }
                             DashboardTile(s,config.module,{save(it)},summary=summary) { when(config.module) {
-                            Module.WEATHER -> Panel(s.moduleName(Module.WEATHER),info=s.tr("Niederschlag: höchster Stundenwert im jeweiligen Zeitraum, keine aufsummierte Wahrscheinlichkeit. Stundenwerte gelten für die vorausgehende Stunde. Wische seitlich, wenn zwei Orte eingerichtet sind.","Precipitation: highest hourly probability within the selected period, not a cumulative probability. Hourly values apply to the preceding hour. Swipe sideways if two locations are set.")) {
+                            Module.WEATHER -> Panel(s.moduleName(Module.WEATHER),info=s.tr("Wetterdaten: Open-Meteo. Regen: höchster Stundenwert im jeweiligen Zeitraum, keine aufsummierte Wahrscheinlichkeit. Stundenwerte gelten für die vorausgehende Stunde. Zwei Orte können durch Wischen gewechselt werden. Details und Datenquellen in der Projektdokumentation.","Weather data: Open-Meteo. Rain: highest hourly probability in the period, not cumulative probability. Hourly values apply to the preceding hour. Swipe to switch between two locations. See the project documentation for details and data sources.")) {
                                 val onWeekly:(Boolean)->Unit={save(settings.copy(showWeeklyForecast=it))}
                                 val onHourly:(Boolean)->Unit={save(settings.copy(showHourlyForecast=it))}
                                 val onSettings:()->Unit={openSettings(SettingsSection.WEATHER)}
@@ -460,7 +460,7 @@ private fun DailCo(store:SettingsStore,repo:DataRepository,mailStore:MailAccount
                                     }
                                 }
                             }
-                            Module.COMMUTE -> Panel(s.moduleName(Module.COMMUTE),info=s.tr("Niederschlag: höchster Stundenwert aller Stunden, die deine Fahrt berühren (keine aufsummierte Wahrscheinlichkeit). Temperatur und Wind zur Abfahrtsstunde; keine Streckenprognose.","Precipitation: maximum hourly probability across all overlapping ride hours (not a cumulative probability). Temperature and wind at the departure hour; not a route forecast.")) {
+                            Module.COMMUTE -> Panel(s.moduleName(Module.COMMUTE),info=s.tr("Regen: höchster Stundenwert über die Fahrtzeit (keine aufsummierte Wahrscheinlichkeit). Temperatur und Wind in der Anzeige beziehen sich auf die Abfahrtsstunde. Der Smiley bewertet die gewünschten Wetterarten und die Temperatur an der Abfahrtsstunde und den berührten Stundenwerten. Regenwahrscheinlichkeit ist eine separate Angabe; unbekannte oder nicht aktuelle Daten ergeben kein positives Symbol. Keine Strecken- oder Sicherheitsprognose.","Rain: maximum hourly probability during the ride (not cumulative). Displayed temperature and wind are for departure. The smiley checks preferred weather types and temperature at departure and overlapping hourly data points. Rain probability is a separate value; unknown or stale data never receive a positive symbol. Not a route or road-safety forecast.")) {
                                 if(s.location==null) EmptyAction(s.tr("Bitte zuerst einen Wetterstandort wählen.","Choose a weather location first."),s.tr("Ort auswählen","Select location")){openSettings(SettingsSection.WEATHER)}
                                 else{
                                     Status(weather,s)
@@ -470,9 +470,11 @@ private fun DailCo(store:SettingsStore,repo:DataRepository,mailStore:MailAccount
                                         val forecastDay=weatherToday.plusDays(commuteOffset.toLong())
                                         CommuteDayPicker(s,commuteOffset){commuteOffset=it}
                                         Text(forecastDay.format(DateTimeFormatter.ofPattern("EEEE, dd.MM.yyyy",s.locale())),style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.SemiBold)
-                                        for((label,time,minutes) in listOf(
+                                        for((index,trip) in listOf(
                                             Triple(s.tr("Hinfahrt","Outbound"),s.commuteThere,s.commuteThereMinutes),
-                                            Triple(s.tr("Rückfahrt","Return"),s.commuteBack,s.commuteBackMinutes))) {
+                                            Triple(s.tr("Rückfahrt","Return"),s.commuteBack,s.commuteBackMinutes)).withIndex()) {
+                                            val (label,time,minutes)=trip
+                                            if(index>0)HorizontalDivider(Modifier.padding(vertical=3.dp))
                                             val ride=w.rideForecast(forecastDay,LocalTime.parse(time),minutes)
                                             val hour=ride.departure
                                             val clock=DateTimeFormatter.ofPattern("HH:mm")
@@ -481,11 +483,13 @@ private fun DailCo(store:SettingsStore,repo:DataRepository,mailStore:MailAccount
                                                 Text(s.commuteMode.icon,fontSize=24.sp);Spacer(Modifier.width(10.dp))
                                                 Column(Modifier.weight(1f)) {
                                                     Text("$label · $time–$end",fontWeight=FontWeight.SemiBold)
-                                                    Text("$minutes min · ${symbol(ride.code)} ${number(hour?.temp ?: Double.NaN)} °C · ${number(hour?.wind ?: Double.NaN)} km/h")
-                                                    Text(s.tr("Niederschlag max. ","Max. precipitation ")+risk(ride.maxRain),
-                                                        fontWeight=FontWeight.Medium,color=if(ride.maxRain>=50)MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
+                                                    Text("${symbol(ride.code)} ${number(hour?.temp ?: Double.NaN)} °C · ${number(hour?.wind ?: Double.NaN)} km/h")
+                                                    Text(s.tr("Regen ","Rain ")+risk(ride.maxRain),
+                                                        color=if(ride.maxRain>=50)MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
                                                     if(!ride.complete) Text(s.tr("Vorhersage für Fahrtzeitraum unvollständig","Incomplete forecast for ride"),style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.error)
                                                 }
+                                                Spacer(Modifier.width(6.dp))
+                                                CommuteStatusIcon(s,commuteSuitability(ride,s.allowedCommuteWeather,s.commuteMinTemp,data.offline))
                                             }
                                         }
 
@@ -497,7 +501,7 @@ private fun DailCo(store:SettingsStore,repo:DataRepository,mailStore:MailAccount
                             Module.CALENDAR -> {
                                 val hasSubscriptions=s.calendarSubscriptions.any{it.enabled}
                                 val rows=events.data?.events.orEmpty().filter{eventDate(it,true)>=today && eventDate(it)<today.plusDays(s.calendarDays.toLong())}
-                                Panel(s.moduleName(Module.CALENDAR)){
+                                Panel(s.moduleName(Module.CALENDAR),info=s.tr("Android-Systemkalender (auch lokale Kalender ohne Google-Konto, z. B. mit Etar) und schreibgeschützte Internetkalender. Das Kalendersymbol kennzeichnet einen Ganztagstermin. Weitere Hinweise zu iCalendar und Datenschutz in der Projektdokumentation.","Android system calendars (including offline calendars without a Google account, e.g. Etar) and read-only internet calendars. The calendar symbol indicates an all-day appointment. See the project documentation for iCalendar and privacy details.")){
                                     Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){
                                         TextButton(onClick={
                                             try { context.startActivity(Intent(Intent.ACTION_INSERT,CalendarContract.Events.CONTENT_URI).putExtra(CalendarContract.EXTRA_EVENT_BEGIN_TIME,System.currentTimeMillis()).putExtra(CalendarContract.EXTRA_EVENT_END_TIME,System.currentTimeMillis()+3600000L)) }
@@ -536,7 +540,7 @@ private fun DailCo(store:SettingsStore,repo:DataRepository,mailStore:MailAccount
                                 }
                                 BitcoinPeriodPicker(s) { period -> save(settings.copy(bitcoinPeriod=period)) }
                             }
-                            Module.TODO -> Panel(s.moduleName(Module.TODO)) {
+                            Module.TODO -> Panel(s.moduleName(Module.TODO),info=s.tr("Aufgaben werden lokal gespeichert. Beim Löschen kann die letzte Aktion kurz rückgängig gemacht werden. Suchfunktion, Scrollverhalten und Datensicherung sind in den Einstellungen verfügbar.","Tasks are stored locally. The most recent deletion can briefly be undone. Search, scrolling preferences and backups are available in settings.")) {
                                 Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
                                     Text("${s.todos.count{!it.completed}} "+s.tr("offen","open")+" · ${s.todos.count{it.completed}} "+s.tr("erledigt","done"),Modifier.weight(1f),style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
                                     TextButton(enabled=s.todos.size<200,onClick={todoDialog=Todo(java.util.UUID.randomUUID().toString(),"")}) { Text("+ "+s.tr("Aufgabe","Task")) }
@@ -568,13 +572,13 @@ private fun DailCo(store:SettingsStore,repo:DataRepository,mailStore:MailAccount
                             }
                             Module.NOTES -> NotesDashboard(s){save(it)}
                             Module.SHOPPING -> ShoppingDashboard(s){save(it)}
-                            Module.MAIL -> Panel(s.moduleName(Module.MAIL),info=s.tr("Nur lesender Zugriff per IMAP. Nachrichten werden serverseitig nicht verändert.","Read-only IMAP access. Messages are not changed on the server.")) {
+                            Module.MAIL -> Panel(s.moduleName(Module.MAIL),info=s.tr("Nur lesender Zugriff per IMAP/TLS, keine Änderungen am Server. Die Nachrichtenliste scrollt unabhängig vom Dashboard. Die Höhe ist unter Einstellungen → E-Mail einstellbar. Zugangsdaten und Datenschutz sind in der Projektdokumentation beschrieben.","Read-only IMAP/TLS access, no changes to the server. Messages scroll independently from the dashboard. Height can be set under Settings → Email. See the project documentation for credentials and privacy.")) {
                                 MailDashboard(s,accounts,mailStoreFailed,mail.data.orEmpty(),mail.running,
                                     onSettings={openSettings(SettingsSection.MAIL)},onOpen={a,h->selectedMail=a to h})
                             }
                             Module.NEWS -> {
                                 val rows=news.data?.data?.articles.orEmpty()
-                                if(Module.NEWS in s.collapsedModules||!s.hideEmpty||rows.isNotEmpty()||news.data==null||s.feeds.isEmpty()||news.data?.offline==true) Panel(s.moduleName(Module.NEWS),info=s.tr("Die Nachrichtenliste kann nach Anbieter oder nach Datum sortiert werden und ist separat scrollbar.","News can be grouped by provider or sorted by date and scrolls independently.")){
+                                if(Module.NEWS in s.collapsedModules||!s.hideEmpty||rows.isNotEmpty()||news.data==null||s.feeds.isEmpty()||news.data?.offline==true) Panel(s.moduleName(Module.NEWS),info=s.tr("RSS-/Atom-Nachrichten lassen sich nach Anbieter oder Datum sortieren und separat scrollen. Unter Einstellungen → Nachrichten lassen sich Höhe und Quellen konfigurieren sowie Quellen als JSON oder CSV sichern und importieren.","RSS/Atom news can be grouped by provider or sorted by date and scrolls independently. Configure height and sources or import/export sources as JSON or CSV under Settings → News.")){
                                     if(s.feeds.isEmpty()) EmptyAction(s.tr("Füge deine RSS- oder Atom-Quellen hinzu.","Add your RSS or Atom feeds."),s.tr("Feeds hinzufügen","Add feeds")){openSettings(SettingsSection.NEWS)}
                                     else {
                                         Status(news,s)
@@ -592,7 +596,7 @@ private fun DailCo(store:SettingsStore,repo:DataRepository,mailStore:MailAccount
                                 }
                             }
                         }; Unit } }
-                        Text("DailCo 0.9.0",style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onBackground)
+                        Text("DailCo ${BuildConfig.VERSION_NAME}",style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onBackground)
                     }
                 }
                 SnackbarHost(snackbar)
@@ -648,12 +652,12 @@ private fun DailCo(store:SettingsStore,repo:DataRepository,mailStore:MailAccount
         }
         notice?.let{msg->AlertDialog(onDismissRequest={notice=null},title={Text("DailCo")},text={Text(msg)},confirmButton={TextButton(onClick={notice=null}){Text("OK")}})}
         pendingListImport?.let{backup->
-            val listName=if(backup.kind==BackupKind.SHOPPING)s.tr("Einkaufsliste","Shopping list") else s.tr("To-do-Liste","To-do list")
+            val listName=when(backup.kind){BackupKind.SHOPPING->s.tr("Einkaufsliste","Shopping list");BackupKind.TODO->s.tr("To-do-Liste","To-do list");BackupKind.NEWS->s.tr("Nachrichtenquellen","News sources");BackupKind.ALL->s.tr("Einstellungen","Settings")}
             AlertDialog(onDismissRequest={pendingListImport=null},title={Text(s.tr("$listName importieren?","Import $listName?"))},
-                text={Text(s.tr("Die bestehende Liste wird durch ${backup.count} Einträge ersetzt. Alle anderen Einstellungen und die andere Liste bleiben erhalten.","The existing list will be replaced by ${backup.count} entries. All other settings and the other list remain unchanged."))},
+                text={Text(if(backup.kind==BackupKind.NEWS)s.tr("Die bisherigen Nachrichtenquellen werden durch ${backup.count} Quellen ersetzt. Andere Einstellungen bleiben erhalten.\nBitte nur vertrauenswürdige Quellen importieren.","The existing news sources will be replaced by ${backup.count} sources. Other settings remain unchanged.\nOnly import trusted sources.") else s.tr("Die bestehende Liste wird durch ${backup.count} Einträge ersetzt. Alle anderen Einstellungen und die andere Liste bleiben erhalten.","The existing list will be replaced by ${backup.count} entries. All other settings and the other list remain unchanged."))},
                 confirmButton={TextButton(onClick={
                     val updated=backup.applyTo(settings)
-                    if(save(updated)){draft=updated;pendingListImport=null;notice=s.tr("Liste importiert.","List imported.")}
+                    if(save(updated)){draft=updated;pendingListImport=null;notice=if(backup.kind==BackupKind.NEWS)s.tr("Nachrichtenquellen importiert.","News sources imported.") else s.tr("Liste importiert.","List imported.")}
                 }){Text(s.tr("Importieren","Import"))}},
                 dismissButton={TextButton(onClick={pendingListImport=null}){Text(s.tr("Abbrechen","Cancel"))}})
         }
@@ -682,11 +686,15 @@ private fun DailCo(store:SettingsStore,repo:DataRepository,mailStore:MailAccount
 }
 @Composable internal fun InfoButton(title:String,message:String) {
     var open by remember{mutableStateOf(false)}
+    val dashboardLanguage=LocalTileExpansion.current?.language
     IconButton(onClick={open=true},modifier=Modifier.size(40.dp).semantics{contentDescription=title+" – Info"}){
         Text("ⓘ",fontSize=22.sp,color=MaterialTheme.colorScheme.primary)
     }
     if(open)AlertDialog(onDismissRequest={open=false},title={Text(title)},
-        text={Column(Modifier.heightIn(max=400.dp).verticalScroll(rememberScrollState())){Text(message)}},
+        text={Column(Modifier.heightIn(max=400.dp).verticalScroll(rememberScrollState())){
+            Text(message)
+            if(dashboardLanguage!=null)ProjectLink(if(dashboardLanguage=="de")"Projektdokumentation auf GitHub" else "Project documentation on GitHub",projectDocumentation(dashboardLanguage),dashboardLanguage)
+        }},
         confirmButton={TextButton(onClick={open=false}){Text("OK")}})
 }
 @Composable internal fun Panel(title:String,info:String?=null,content:@Composable ColumnScope.()->Unit) {
@@ -724,11 +732,12 @@ private fun weatherDescription(c:Int,s:Settings)=when(c){0->s.tr("Sonnig","Clear
     val date=eventDate(e)
     val today=LocalDate.now()
     val whenText=when(date){today->s.tr("Heute","Today");today.plusDays(1)->s.tr("Morgen","Tomorrow");else->date.format(DateTimeFormatter.ofPattern("EEE, dd.MM.",s.locale()))}
-    val clock=if(e.allDay)s.tr("Ganztägig","All day") else Instant.ofEpochMilli(e.start).atZone(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("HH:mm"))
+    val clock=if(e.allDay)"📅" else Instant.ofEpochMilli(e.start).atZone(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("HH:mm"))
     Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
         CalendarColorDot(e.color)
         Column(Modifier.weight(1f)){
-            Text("$whenText · $clock · ${e.title}",fontWeight=FontWeight.Medium)
+            val access=if(e.allDay)Modifier.semantics{contentDescription="$whenText · ${s.tr("Ganztägig","All day")} · ${e.title}"} else Modifier
+            Text("$whenText · $clock · ${e.title}",modifier=access,fontWeight=FontWeight.Medium)
             Text(e.calendar.name,style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
@@ -911,14 +920,11 @@ private fun SettingsScreen(
             if(section==SettingsSection.LISTS)Panel(s.tr("Listen","Lists")){
                 CheckRow(s.tr("To-do: automatisch nach oben scrollen","To-do: automatically scroll to top"),s.todoAutoScroll){onChange(s.copy(todoAutoScroll=it))}
                 CheckRow(s.tr("Einkauf: automatisch nach oben scrollen","Shopping: automatically scroll to top"),s.shoppingAutoScroll){onChange(s.copy(shoppingAutoScroll=it))}
-                Text(s.tr("Höhe der Einkaufsliste","Shopping list height")+" · ${s.shoppingListHeight} dp",fontWeight=FontWeight.SemiBold)
-                Slider(value=shoppingHeightOptions.indexOf(s.shoppingListHeight).coerceAtLeast(0).toFloat(),
-                    onValueChange={onChange(s.copy(shoppingListHeight=shoppingHeightOptions[it.roundToInt().coerceIn(shoppingHeightOptions.indices)]))},
-                    valueRange=0f..shoppingHeightOptions.lastIndex.toFloat(),steps=shoppingHeightOptions.size-2)
+                ListHeightControl(s,s.tr("Höhe der Einkaufsliste","Shopping list height"),s.shoppingListHeight){onChange(s.copy(shoppingListHeight=it))}
                 Text(s.tr("Die ausgewählte Höhe begrenzt den scrollbaren Listenbereich. To-do-Aufgaben werden direkt gelöscht; die letzte Aktion kann kurz rückgängig gemacht werden.",
                     "The selected height limits the scrollable list. Tasks are deleted directly; the most recent action can briefly be undone."),style=MaterialTheme.typography.bodySmall)
             }
-            if(section==SettingsSection.WEATHER)Panel(s.tr("Wetter und Pendeln","Weather and commute"),info=s.tr("Open-Meteo erhält nur die gewählten Ortskoordinaten, kein GPS-Standort.", "Open-Meteo receives the selected coordinates, not your GPS location.")){
+            if(section==SettingsSection.WEATHER)Panel(s.tr("Wetter und Pendeln","Weather and commute"),info=s.tr("Open-Meteo erhält Ortssuchanfragen und ausgewählte Ortskoordinaten, nicht den GPS-Standort. Verbindungsdaten wie die IP-Adresse können beim Anbieter anfallen.", "Open-Meteo receives place search queries and selected coordinates, not GPS location. Connection metadata such as the IP address may reach the provider.")){
                 var choosingSecond by remember{mutableStateOf(false)}
                 ChoiceRow(listOf("1" to s.tr("Standort 1","Location 1"),"2" to s.tr("Standort 2","Location 2")),if(choosingSecond)"2" else "1"){
                     choosingSecond=it=="2";query="";places=Load()
@@ -957,6 +963,24 @@ private fun SettingsScreen(
                 DurationField(s,s.tr("Fahrtdauer Hinfahrt (min)","Outbound duration (min)"),s.commuteThereMinutes){onChange(s.copy(commuteThereMinutes=it))}
                 OutlinedTextField(s.commuteBack,{onChange(s.copy(commuteBack=it.take(5)))},label={Text(s.tr("Rückfahrt (HH:MM)","Return (HH:MM)"))},modifier=Modifier.fillMaxWidth(),singleLine=true,isError=!validTime(s.commuteBack))
                 DurationField(s,s.tr("Fahrtdauer Rückfahrt (min)","Return duration (min)"),s.commuteBackMinutes){onChange(s.copy(commuteBackMinutes=it))}
+                HorizontalDivider()
+                Text(s.tr("Wunschbedingungen für den Fahrt-Smiley","Preferred conditions for the ride smiley"),fontWeight=FontWeight.SemiBold)
+                Text(s.tr("Erlaubte Wetterarten auswählen. Alle Wetterwerte im Fahrtzeitraum müssen den Wunschbedingungen entsprechen. Die Regenwahrscheinlichkeit wird zusätzlich angezeigt.","Select allowed weather types. All hourly values during the ride must meet these preferences. Rain probability is shown separately."),style=MaterialTheme.typography.bodySmall)
+                CommuteWeather.entries.forEach{type->
+                    CheckRow(type.icon+" "+s.tr(type.de,type.en),type in s.allowedCommuteWeather){checked->
+                        onChange(s.copy(allowedCommuteWeather=if(checked)s.allowedCommuteWeather+type else s.allowedCommuteWeather-type))
+                    }
+                }
+                Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+                    Text(s.tr("Temperatur über","Temperature above")+" ${s.commuteMinTemp} °C",Modifier.weight(1f),fontWeight=FontWeight.SemiBold)
+                    OutlinedButton(enabled=s.commuteMinTemp>MIN_COMMUTE_TEMP,onClick={onChange(s.copy(commuteMinTemp=s.commuteMinTemp-1))}){Text("−")}
+                    Spacer(Modifier.width(6.dp))
+                    OutlinedButton(enabled=s.commuteMinTemp<MAX_COMMUTE_TEMP,onClick={onChange(s.copy(commuteMinTemp=s.commuteMinTemp+1))}){Text("+")}
+                }
+                Slider(value=s.commuteMinTemp.toFloat(),onValueChange={onChange(s.copy(commuteMinTemp=it.roundToInt().coerceIn(MIN_COMMUTE_TEMP,MAX_COMMUTE_TEMP)))},
+                    valueRange=MIN_COMMUTE_TEMP.toFloat()..MAX_COMMUTE_TEMP.toFloat(),steps=MAX_COMMUTE_TEMP-MIN_COMMUTE_TEMP-1)
+                Text(s.tr("🙂 passend · 🙁 nicht passend · ? Daten fehlen/online nicht verfügbar. Das Symbol bewertet persönliche Wetterwünsche, nicht die Verkehrssicherheit.","🙂 matches · 🙁 does not match · ? missing/stale data. The symbol rates personal weather preferences, not road safety."),style=MaterialTheme.typography.bodySmall)
+                HorizontalDivider()
                 CheckRow(s.tr("7-Tage-Vorhersage anzeigen","Show 7-day forecast"),s.showWeeklyForecast){onChange(s.copy(showWeeklyForecast=it))}
                 CheckRow(s.tr("36-Stunden-Verlauf anzeigen","Show 36-hour forecast"),s.showHourlyForecast){onChange(s.copy(showHourlyForecast=it))}
 
@@ -1038,7 +1062,7 @@ private fun SettingsScreen(
                 Button(onClick={
                     val url=newFeed.url.trim()
                     if(!validHttps(url))feedError=s.tr("Gültige HTTPS-Adresse erforderlich.","A valid HTTPS URL is required.")
-                    else if(s.feeds.size>=25 && editingFeed==null)feedError=s.tr("Maximal 25 Quellen.","Maximum 25 sources.")
+                    else if(s.feeds.size>=MAX_FEEDS && editingFeed==null)feedError=s.tr("Maximal 25 Quellen.","Maximum 25 sources.")
                     else {
                         val saved=newFeed.copy(name=newFeed.name.trim().ifBlank{Uri.parse(url).host ?: "RSS"},url=url)
                         val selected=editingFeed
@@ -1048,17 +1072,34 @@ private fun SettingsScreen(
                     }
                 }) {Text(if(editingFeed==null)s.tr("Feed hinzufügen","Add feed") else s.tr("Änderung übernehmen","Apply change"))}
                 if(pendingFeed)TextButton(onClick={newFeed=Feed("","");editingFeed=null;feedError=""}){Text(s.tr("Bearbeiten abbrechen","Cancel edit"))}
+                HorizontalDivider()
+                ListHeightControl(s,s.tr("Höhe der Nachrichtenliste","News list height"),s.newsListHeight){onChange(s.copy(newsListHeight=it))}
+                HorizontalDivider()
+                Text(s.tr("Abonnements importieren / exportieren","Import / export subscriptions"),fontWeight=FontWeight.SemiBold)
+                Text(s.tr("JSON und CSV enthalten Namen, URLs, Suchbegriffe, Ausschlussbegriffe und Artikelanzahl. Import ersetzt nach Bestätigung nur die bisherigen Nachrichtenquellen. Private Feed-Adressen geschützt aufbewahren. Änderungen vor Import/Export speichern.","JSON and CSV include names, URLs, keywords, exclusions and article limits. Confirm import to replace only existing news sources. Keep private feed URLs secure. Save changes before importing or exporting."),style=MaterialTheme.typography.bodySmall)
+                ListBackupControls(s,BackupKind.NEWS,onExport,onImport,enabled=!pendingFeed)
             }
             if(section==SettingsSection.MAIL)Panel(s.tr("E-Mail-Konten (IMAP)","Email accounts (IMAP)"),info=s.tr(
                 "Bis zu 10 Konten. Nur IMAP mit TLS (meist Port 993). Konten werden sofort separat verschlüsselt gespeichert. Manche Anbieter benötigen ein App-Passwort. OAuth2, Versand und unverschlüsselte Verbindungen werden nicht unterstützt.",
                 "Up to 10 accounts. IMAP over TLS only (usually port 993). Accounts are encrypted separately when saved. Some providers require an app password. OAuth2, sending email and unencrypted connections are not supported.")){
                 MailSettings(s,accounts,mailStoreFailed,mailRepo,onSaveAccounts)
+                HorizontalDivider()
+                ListHeightControl(s,s.tr("Höhe der E-Mail-Liste","Email list height"),s.mailListHeight){onChange(s.copy(mailListHeight=it))}
             }
             if(section==SettingsSection.ABOUT)Panel(s.tr("Über die App","About")){
-                Text("DailCo 0.9.0",style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold)
+                Text("DailCo ${BuildConfig.VERSION_NAME}",style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold)
                 Text(s.tr(ABOUT_DESCRIPTION_DE,ABOUT_DESCRIPTION_EN))
                 HorizontalDivider()
+                Text(s.tr("Projekt auf GitHub","Project on GitHub"),fontWeight=FontWeight.SemiBold)
+                ProjectLink(s.tr("Quellcode und Repository","Source and repository"),PROJECT_URL,s.language)
+                ProjectLink(s.tr("Projektdokumentation","Project documentation"),projectDocumentation(s.language),s.language)
+                ProjectLink(s.tr("Versionshistorie (Changelog)","Version history (changelog)"),"$PROJECT_URL/blob/main/CHANGELOG.md",s.language)
+                ProjectLink(s.tr("Rückmeldungen und Fehlerberichte","Feedback and bug reports"),"$PROJECT_URL/issues",s.language)
+                Text(s.tr("Solange das Repository privat ist, benötigen die Links eine entsprechende GitHub-Zugriffsberechtigung. Bitte keine persönlichen Daten oder Zugangsdaten in Fehlermeldungen veröffentlichen.","While the repository is private, these links require appropriate GitHub access. Do not publish personal information or credentials in issue reports."),style=MaterialTheme.typography.bodySmall)
+                HorizontalDivider()
                 Text(s.tr("Versionsänderungen","Changelog"),fontWeight=FontWeight.SemiBold)
+                Text("0.9.1",fontWeight=FontWeight.SemiBold)
+                Text(s.tr("GitHub-Projektinformationen; Nachrichtenquellen als CSV/JSON; Fahrt-Smiley mit persönlichen Wetterbedingungen; einstellbare Nachrichten- und E-Mail-Listen; übersichtlichere Kalender- und Pendleranzeige.","GitHub project information; CSV/JSON news subscriptions; commute smiley with personal weather preferences; adjustable news and email lists; clearer calendar and commute displays."))
                 Text("0.9.0",fontWeight=FontWeight.SemiBold)
                 Text(s.tr("Universelle Kalenderquellen, direkter iCal-Abruf, kompakte Kachelzusammenfassungen, einstellbares Scrollen und Einkaufslistenhöhe, direktes Löschen von Aufgaben, 36-Stunden-Wetter und ausführliche App-Informationen.",
                     "Universal calendar sources, direct iCal retrieval, compact tile summaries, configurable scrolling and shopping list height, direct task deletion, 36-hour weather and extended app information."))
@@ -1100,14 +1141,32 @@ private fun SettingsScreen(
         }
     }
 }
-@Composable private fun ListBackupControls(s:Settings,kind:BackupKind,onExport:(BackupKind,BackupFormat)->Unit,onImport:(BackupKind,BackupFormat)->Unit) {
+@Composable private fun ListBackupControls(s:Settings,kind:BackupKind,onExport:(BackupKind,BackupFormat)->Unit,onImport:(BackupKind,BackupFormat)->Unit,enabled:Boolean=true) {
     for(format in listOf(BackupFormat.CSV,BackupFormat.JSON)){
         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){
-            OutlinedButton(onClick={onExport(kind,format)},modifier=Modifier.weight(1f)){Text(format.name+" "+s.tr("exportieren","export"))}
-            OutlinedButton(onClick={onImport(kind,format)},modifier=Modifier.weight(1f)){Text(format.name+" "+s.tr("importieren","import"))}
+            OutlinedButton(enabled=enabled,onClick={onExport(kind,format)},modifier=Modifier.weight(1f)){Text(format.name+" "+s.tr("exportieren","export"))}
+            OutlinedButton(enabled=enabled,onClick={onImport(kind,format)},modifier=Modifier.weight(1f)){Text(format.name+" "+s.tr("importieren","import"))}
         }
     }
 }
+@Composable private fun ListHeightControl(s:Settings,label:String,height:Int,onChange:(Int)->Unit) {
+    Text("$label · $height dp",fontWeight=FontWeight.SemiBold)
+    Slider(value=shoppingHeightOptions.indexOf(height).coerceAtLeast(0).toFloat(),
+        onValueChange={onChange(shoppingHeightOptions[it.roundToInt().coerceIn(shoppingHeightOptions.indices)])},
+        valueRange=0f..shoppingHeightOptions.lastIndex.toFloat(),steps=shoppingHeightOptions.size-2)
+    Text(s.tr("Maximale Höhe des unabhängig scrollbaren Bereichs.","Maximum height of the independently scrollable area."),style=MaterialTheme.typography.bodySmall)
+}
+
+@Composable private fun CommuteStatusIcon(s:Settings,status:CommuteSuitability){
+    val label=when(status){
+        CommuteSuitability.MATCH->s.tr("Wetter entspricht den Wunschbedingungen","Weather matches preferred conditions")
+        CommuteSuitability.NO_MATCH->s.tr("Wetter entspricht nicht den Wunschbedingungen","Weather does not match preferred conditions")
+        CommuteSuitability.UNKNOWN->s.tr("Bewertung nicht verfügbar","Rating unavailable")
+    }
+    val icon=when(status){CommuteSuitability.MATCH->"🙂";CommuteSuitability.NO_MATCH->"🙁";CommuteSuitability.UNKNOWN->"?"}
+    Text(icon,fontSize=30.sp,modifier=Modifier.semantics{contentDescription=label},color=if(status==CommuteSuitability.UNKNOWN)MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface)
+}
+
 @Composable private fun DurationField(s:Settings,label:String,minutes:Int,onChange:(Int)->Unit) {
     OutlinedTextField(if(minutes==0)"" else minutes.toString(),
         {raw->onChange(raw.filter{it in '0'..'9'}.take(3).toIntOrNull() ?: 0)},
@@ -1267,10 +1326,8 @@ private fun WeeklyForecast(w:Weather,today:LocalDate,s:Settings) {
 private fun NewsList(s:Settings,rows:List<Article>,onOpen:(Article)->Unit) {
     val groups=remember(s.feeds,rows,s.newsNewestFirst){if(s.newsNewestFirst)listOf("" to rows.sortedByDescending{it.published ?: Long.MIN_VALUE}) else groupedNews(s.feeds,rows)}
     val listState=rememberLazyListState()
-    val thumb=MaterialTheme.colorScheme.primary
-    val track=MaterialTheme.colorScheme.outlineVariant
     Box(Modifier.fillMaxWidth()) {
-        LazyColumn(state=listState,modifier=Modifier.fillMaxWidth().heightIn(max=360.dp).padding(end=9.dp)){
+        LazyColumn(state=listState,modifier=Modifier.fillMaxWidth().heightIn(max=s.newsListHeight.dp).padding(end=9.dp).nestedScroll(ShoppingScrollBoundary)){
             groups.forEachIndexed{groupIndex,(source,articles)->
                 if(!s.newsNewestFirst)item(key="provider-$groupIndex-$source"){
                     Column(Modifier.fillMaxWidth().padding(top=if(groupIndex>0)12.dp else 0.dp,bottom=3.dp)){
@@ -1298,26 +1355,6 @@ private fun NewsList(s:Settings,rows:List<Article>,onOpen:(Article)->Unit) {
                 }
             }
         }
-        Canvas(Modifier.matchParentSize()){
-            if(listState.canScrollForward||listState.canScrollBackward){
-                val info=listState.layoutInfo
-                val count=info.totalItemsCount
-                if(count>0 && size.height>0f){
-                    val barWidth=3.dp.toPx()
-                    val h=size.height
-                    val visible=info.visibleItemsInfo.size.coerceAtLeast(1)
-                    val thumbHeight=(h*visible/count).coerceIn(minOf(24.dp.toPx(),h),h)
-                    val maxFirst=(count-visible).coerceAtLeast(1)
-                    val fraction=when{
-                        !listState.canScrollBackward->0f
-                        !listState.canScrollForward->1f
-                        else->(listState.firstVisibleItemIndex.toFloat()/maxFirst).coerceIn(0f,1f)
-                    }
-                    val x=size.width-barWidth
-                    drawRoundRect(track,Offset(x,0f),Size(barWidth,h),CornerRadius(barWidth/2))
-                    drawRoundRect(thumb,Offset(x,(h-thumbHeight)*fraction),Size(barWidth,thumbHeight),CornerRadius(barWidth/2))
-                }
-            }
-        }
+        TileScrollIndicator(listState)
     }
 }

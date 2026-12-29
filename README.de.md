@@ -6,20 +6,20 @@
 
 DailCo ist eine native Android-Anwendung, die häufig benötigte Informationen und Werkzeuge zur persönlichen Organisation in einem individuell konfigurierbaren Dashboard vereint. Ziel des Projekts ist es, den Alltag mit möglichst wenigen Bedienungsschritten übersichtlich zu gestalten und persönliche Daten nach Möglichkeit auf dem Gerät zu halten.
 
-**Aktuelle Entwicklungsversion:** 0.9.0 · **Android:** ab 8.0 (API 26) · **Sprachen:** Deutsch und Englisch
+**Aktuelle Entwicklungsversion:** 0.9.1 · **Android:** ab 8.0 (API 26) · **Sprachen:** Deutsch und Englisch
 
 ## Funktionsumfang
 
 | Modul | Funktionen |
 | --- | --- |
 | Wetter | Aktuelles Wetter, Sonnenaufgang und Sonnenuntergang, 36-Stunden-Verlauf und Sieben-Tage-Übersicht; optional zweiter Standort. |
-| Pendlerwetter | Wetter und Niederschlagsinformationen für individuell eingestellte Abfahrtszeiten und Fahrtdauern. |
+| Pendlerwetter | Wetter und Niederschlagsinformationen für individuell eingestellte Abfahrtszeiten und Fahrtdauern; Smiley nach selbst gewählten Wetterarten und Mindesttemperatur. |
 | Kalender | Ausgewählte Android-Systemkalender und HTTPS-iCalendar-Abonnements in einer gemeinsamen Übersicht. |
 | To-do-Liste | Lokale Aufgaben, Erledigt-Status, Bearbeiten, Suche und Rückgängig-Funktion beim Löschen. |
 | Einkaufsliste | Kategorien, Prioritäten, Sortierung, Suche und einstellbare Listenhöhe. |
 | Notizen | Lokal gespeicherte, bearbeitbare Notizen mit Suche. |
-| E-Mail | Lesende Übersicht eingerichteter IMAP-Posteingänge, ungelesene Nachrichten soweit verfügbar und Textvorschau. |
-| Nachrichten | Individuelle RSS-/Atom-Quellen mit Filtern und Sortierung. |
+| E-Mail | Lesende Übersicht eingerichteter IMAP-Posteingänge, ungelesene Nachrichten soweit verfügbar und Textvorschau; einstellbare, separat scrollbare Listenhöhe. |
+| Nachrichten | Individuelle RSS-/Atom-Quellen mit Filtern, Sortierung, einstellbarer Listenhöhe und separatem CSV-/JSON-Import und -Export. |
 | Bitcoin | Öffentliche Kurs- und Verlaufsdaten in EUR oder USD; keine Handelsfunktion. |
 | Dashboard | Kacheln individuell sortieren, aktivieren, deaktivieren und einklappen; Design und Farben anpassen. |
 | Datensicherung | Lokale JSON-Einstellungssicherungen, JSON-/CSV-Listenimport und -export sowie optionale passwortverschlüsselte Komplettsicherung. |

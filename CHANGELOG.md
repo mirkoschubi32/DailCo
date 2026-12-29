@@ -4,6 +4,15 @@
 
 This file records the development history of DailCo, consolidated from the original project README. Older entries describe the behaviour of those versions, not necessarily the current interface. Versions and features are not a statement that a public release is available.
 
+## 0.9.1
+
+- Updated About and dashboard information dialogs with GitHub project documentation links.
+- Added separate CSV/JSON RSS/Atom source backup and restore, including filters and article limits.
+- Simplified commute rows: rain probability label, no separate duration text, divider and personal weather preference smileys for outbound and return journeys. Weather categories can be selected independently; the temperature threshold is strict. Missing/offline data show a question mark rather than a positive or negative rating.
+- Added adjustable height and independent scrolling for news and email lists; shortened the email title.
+- Replaced all-day text with a calendar symbol.
+- Settings schema 10 reads previous schemas 1–9. Added nine unit tests for migration, news-source backup and commute preference logic; run all tests before releasing. Version code 11.
+
 ## 0.9.0
 
 - Unified calendar: retired the separate waste-collection card, migrating earlier selected Android calendars into the general calendar without deleting or modifying the underlying calendars.

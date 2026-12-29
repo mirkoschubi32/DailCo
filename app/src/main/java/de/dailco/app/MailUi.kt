@@ -2,6 +2,9 @@ package de.dailco.app
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.selection.SelectionContainer
@@ -50,44 +53,58 @@ internal fun MailDashboard(
         return
     }
     if(running)LinearProgressIndicator(Modifier.fillMaxWidth())
-    accounts.forEachIndexed { index, account ->
-        key(account.id) {
-            var expanded by remember { mutableStateOf(false) }
-            val result=results.firstOrNull{it.accountId==account.id}
-            val inbox=result?.inbox
-            if(index>0)HorizontalDivider(Modifier.padding(vertical=4.dp))
-            Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text(account.label,fontWeight=FontWeight.Bold)
-                    Text(account.username,style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant,maxLines=1,overflow=TextOverflow.Ellipsis)
-                }
-                inbox?.unread?.let {
-                    Text("$it "+s.tr("ungelesen","unread"),style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.primary)
-                }
-            }
-            result?.failure?.let {
-                Text(it.description(s),style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.error)
-            }
-            if(inbox!=null) {
-                if(inbox.messages.isEmpty())Text(s.tr("Posteingang leer.","Inbox empty."))
-                val visible=if(expanded) inbox.messages else inbox.messages.take(3)
-                visible.forEachIndexed { i,h ->
-                    if(i>0)HorizontalDivider()
-                    Column(Modifier.fillMaxWidth().clickable { onOpen(account,h) }.padding(vertical=6.dp),verticalArrangement=Arrangement.spacedBy(3.dp)) {
-                        Text((if(h.unread)"● " else "")+h.sender.ifBlank{s.tr("Unbekannter Absender","Unknown sender")},
-                            style=MaterialTheme.typography.labelMedium,color=if(h.unread)MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines=1,overflow=TextOverflow.Ellipsis)
-                        Text(h.subject.ifBlank{s.tr("(Kein Betreff)","(No subject)")},fontWeight=if(h.unread)FontWeight.Bold else FontWeight.Normal,maxLines=2,overflow=TextOverflow.Ellipsis)
-                        Text(date(h.date,s),style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+    val listState=rememberLazyListState()
+    var expandedAccounts by remember{mutableStateOf(emptySet<String>())}
+    Box(Modifier.fillMaxWidth()){
+        LazyColumn(state=listState,modifier=Modifier.fillMaxWidth().heightIn(max=s.mailListHeight.dp)
+            .padding(end=9.dp).nestedScroll(ShoppingScrollBoundary)){
+            accounts.forEachIndexed { index, account ->
+                val result=results.firstOrNull{it.accountId==account.id}
+                val inbox=result?.inbox
+                val expanded=account.id in expandedAccounts
+                item(key="mail-account:${account.id}"){
+                    Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(4.dp)){
+                        if(index>0)HorizontalDivider(Modifier.padding(vertical=4.dp))
+                        Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+                            Column(Modifier.weight(1f)){
+                                Text(account.label,fontWeight=FontWeight.Bold)
+                                Text(account.username,style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant,maxLines=1,overflow=TextOverflow.Ellipsis)
+                            }
+                            inbox?.unread?.let{Text("$it "+s.tr("ungelesen","unread"),style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.primary)}
+                        }
+                        result?.failure?.let{Text(it.description(s),style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.error)}
+                        if(inbox?.messages?.isEmpty()==true)Text(s.tr("Posteingang leer.","Inbox empty."))
                     }
                 }
-                if(inbox.messages.size>3)TextButton(onClick={expanded=!expanded}){
-                    Text(if(expanded)s.tr("Weniger anzeigen","Show less") else s.tr("Alle ${inbox.messages.size} anzeigen","Show all ${inbox.messages.size}"))
+                if(inbox!=null){
+                    val visible=if(expanded)inbox.messages else inbox.messages.take(3)
+                    visible.forEachIndexed{i,h->
+                        item(key="mail-message:${account.id}:${h.uidValidity}:${h.uid}:$i"){
+                            Column(Modifier.fillMaxWidth()){
+                                if(i>0)HorizontalDivider()
+                                Column(Modifier.fillMaxWidth().clickable{onOpen(account,h)}.padding(vertical=6.dp),verticalArrangement=Arrangement.spacedBy(3.dp)){
+                                    Text((if(h.unread)"● " else "")+h.sender.ifBlank{s.tr("Unbekannter Absender","Unknown sender")},
+                                        style=MaterialTheme.typography.labelMedium,color=if(h.unread)MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines=1,overflow=TextOverflow.Ellipsis)
+                                    Text(h.subject.ifBlank{s.tr("(Kein Betreff)","(No subject)")},fontWeight=if(h.unread)FontWeight.Bold else FontWeight.Normal,maxLines=2,overflow=TextOverflow.Ellipsis)
+                                    Text(date(h.date,s),style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                            }
+                        }
+                    }
+                    item(key="mail-footer:${account.id}"){
+                        Column(Modifier.fillMaxWidth()){
+                            if(inbox.messages.size>3)TextButton(onClick={expandedAccounts=if(expanded)expandedAccounts-account.id else expandedAccounts+account.id}){
+                                Text(if(expanded)s.tr("Weniger anzeigen","Show less") else s.tr("Alle ${inbox.messages.size} anzeigen","Show all ${inbox.messages.size}"))
+                            }
+                            Text(s.tr("Stand: ","Updated: ")+date(inbox.updated,s)+(if(result?.failure!=null)s.tr(" · nicht aktuell"," · stale") else ""),
+                                style=MaterialTheme.typography.labelSmall,color=if(result?.failure!=null)MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
                 }
-                Text(s.tr("Stand: ","Updated: ")+date(inbox.updated,s)+(if(result?.failure!=null)s.tr(" · nicht aktuell"," · stale") else ""),
-                    style=MaterialTheme.typography.labelSmall,color=if(result?.failure!=null)MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
+        TileScrollIndicator(listState)
     }
 }
 

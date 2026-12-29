@@ -8,13 +8,14 @@ import kotlin.math.pow
 enum class Module(val de: String, val en: String) {
     WEATHER("Wetter", "Weather"), COMMUTE("Pendlerwetter", "Commute weather"),
     CALENDAR("Kalender", "Calendar"), WASTE("Abfallkalender", "Waste collection"),
-    BITCOIN("Bitcoin", "Bitcoin"), NEWS("Nachrichten", "News"), TODO("To-do-Liste", "To-do list"), MAIL("E-Mail", "Email inbox"), SHOPPING("Einkaufsliste", "Shopping list"), NOTES("Notizen", "Notes")
+    BITCOIN("Bitcoin", "Bitcoin"), NEWS("Nachrichten", "News"), TODO("To-do-Liste", "To-do list"), MAIL("E-Mail", "Email"), SHOPPING("Einkaufsliste", "Shopping list"), NOTES("Notizen", "Notes")
 }
 data class ModuleConfig(val module: Module, val enabled: Boolean = true)
 data class Location(val name: String, val latitude: Double, val longitude: Double)
 data class CalendarKey(val name: String, val account: String, val type: String)
 const val MAX_CALENDAR_SUBSCRIPTIONS=20
 val shoppingHeightOptions=listOf(180,240,300,360,420,480,600,720)
+const val DEFAULT_LIST_HEIGHT=360
 data class CalendarSubscription(val id:String,val name:String,val url:String,val color:String="#568EC2",val enabled:Boolean=true) {
     fun valid()=runCatching{java.util.UUID.fromString(id).toString()==id}.getOrDefault(false) &&
         name.isNotBlank()&&name.length<=100&&validHttps(url)&&validHexColor(color)
@@ -26,6 +27,7 @@ internal fun normalizeCalendarUrl(value:String):String {
 }
 const val DEFAULT_FEED_LIMIT = 6
 const val MAX_FEED_LIMIT = 20
+const val MAX_FEEDS = 25
 data class Feed(val name: String, val url: String, val keywords: String = "", val exclude: String = "", val limit: Int = DEFAULT_FEED_LIMIT)
 data class Todo(val id: String, val title: String, val completed: Boolean = false)
 const val MAX_NOTES=200
@@ -162,14 +164,18 @@ data class Settings(
     val todoAutoScroll: Boolean = false,
     val shoppingAutoScroll: Boolean = false,
     val shoppingListHeight: Int = 360,
-    val calendarSubscriptions:List<CalendarSubscription> = emptyList()
+    val calendarSubscriptions:List<CalendarSubscription> = emptyList(),
+    val allowedCommuteWeather:Set<CommuteWeather> = DEFAULT_COMMUTE_WEATHER,
+    val commuteMinTemp:Int = DEFAULT_COMMUTE_MIN_TEMP,
+    val newsListHeight:Int = DEFAULT_LIST_HEIGHT,
+    val mailListHeight:Int = DEFAULT_LIST_HEIGHT
 ) {
     // Keep the retired module ID for compatibility with older backup files, but never render it.
     val dashboardModules get()=modules.filter{it.module!=Module.WASTE}
     val selectedAndroidCalendars get()=(calendars+wasteCalendars).distinct()
     fun withAndroidCalendars(keys:List<CalendarKey>)=copy(calendars=keys.distinct(),wasteCalendars=emptyList(),separateWaste=false)
     fun json(): JSONObject = JSONObject().apply {
-        put("format", "DailCo-settings"); put("schema", 9)
+        put("format", "DailCo-settings"); put("schema", 10)
         put("userName", userName); put("language", language); put("theme", theme)
         put("location", location?.let { JSONObject().put("name", it.name).put("latitude", it.latitude).put("longitude", it.longitude) } ?: JSONObject.NULL)
         put("commuteThere", commuteThere); put("commuteBack", commuteBack)
@@ -196,6 +202,8 @@ data class Settings(
         put("newsNewestFirst",newsNewestFirst)
         put("todoAutoScroll",todoAutoScroll);put("shoppingAutoScroll",shoppingAutoScroll);put("shoppingListHeight",shoppingListHeight)
         put("calendarSubscriptions",JSONArray(calendarSubscriptions.map{JSONObject().put("id",it.id).put("name",it.name).put("url",it.url).put("color",it.color).put("enabled",it.enabled)}))
+        put("allowedCommuteWeather",JSONArray(allowedCommuteWeather.map{it.name}.sorted()))
+        put("commuteMinTemp",commuteMinTemp);put("newsListHeight",newsListHeight);put("mailListHeight",mailListHeight)
     }
     companion object {
         private fun calendarJson(c: CalendarKey) = JSONObject().put("name", c.name).put("account", c.account).put("type", c.type)
@@ -208,7 +216,7 @@ data class Settings(
                    legacyAlphabetical:Boolean=false,legacyNotes:List<Note> = emptyList(),legacyCalendarSubscriptions:List<CalendarSubscription> = emptyList()): Settings {
             val j = JSONObject(raw)
             val schema = j.getInt("schema")
-            require(j.getString("format") == "DailCo-settings" && schema in 1..9) { "Unbekanntes Backup-Format / Unsupported backup" }
+            require(j.getString("format") == "DailCo-settings" && schema in 1..10) { "Unbekanntes Backup-Format / Unsupported backup" }
             val loc = if (j.isNull("location")) null else j.getJSONObject("location").let {
                 val latitude = it.getDouble("latitude"); val longitude = it.getDouble("longitude")
                 require(latitude in -90.0..90.0 && longitude in -180.0..180.0)
@@ -231,7 +239,7 @@ data class Settings(
             }.distinct()
             // The former shared limit becomes the initial per-feed limit for older backups.
             val legacyLimit = if(schema<4) j.getInt("newsLimit").also{ require(it in 1..MAX_FEED_LIMIT) } else DEFAULT_FEED_LIMIT
-            val feeds = readArray(j.getJSONArray("feeds"), 25) {
+            val feeds = readArray(j.getJSONArray("feeds"), MAX_FEEDS) {
                 val url = it.getString("url")
                 require(validHttps(url)) { "Nur HTTPS-Feeds / HTTPS feeds only" }
                 val limit = if(schema<4) legacyLimit else it.getInt("limit")
@@ -301,6 +309,17 @@ data class Settings(
             }
             require(subscriptions.size<=MAX_CALENDAR_SUBSCRIPTIONS && subscriptions.all{it.valid()} &&
                 subscriptions.map{it.id}.distinct().size==subscriptions.size && subscriptions.map{it.url}.distinct().size==subscriptions.size)
+            val allowedWeather=if(schema<10)DEFAULT_COMMUTE_WEATHER else j.getJSONArray("allowedCommuteWeather").let{a->
+                require(a.length()<=CommuteWeather.entries.size)
+                val types=List(a.length()){CommuteWeather.valueOf(a.getString(it))}
+                require(types.distinct().size==types.size)
+                types.toSet()
+            }
+            val minTemp=if(schema<10)DEFAULT_COMMUTE_MIN_TEMP else j.getInt("commuteMinTemp")
+            require(minTemp in MIN_COMMUTE_TEMP..MAX_COMMUTE_TEMP)
+            val newsHeight=if(schema<10)DEFAULT_LIST_HEIGHT else j.getInt("newsListHeight")
+            val mailHeight=if(schema<10)DEFAULT_LIST_HEIGHT else j.getInt("mailListHeight")
+            require(newsHeight in shoppingHeightOptions && mailHeight in shoppingHeightOptions)
             val oldWaste=calendarKeys("wasteCalendars")
             // If previously only the waste tile was visible, preserve access in the unified calendar.
             val migratedModules=if(schema<9&&oldWaste.isNotEmpty()&&modules.any{it.module==Module.WASTE&&it.enabled})
@@ -315,7 +334,8 @@ data class Settings(
                 if(schema<8)CommuteMode.BICYCLE else CommuteMode.valueOf(j.getString("commuteMode")),
                 if(schema<8)false else j.getBoolean("newsNewestFirst"),
                 if(schema<9)false else j.getBoolean("todoAutoScroll"),
-                if(schema<9)false else j.getBoolean("shoppingAutoScroll"),height,subscriptions)
+                if(schema<9)false else j.getBoolean("shoppingAutoScroll"),height,subscriptions,
+                allowedWeather,minTemp,newsHeight,mailHeight)
         }
     }
 }
