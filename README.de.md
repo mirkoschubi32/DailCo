@@ -6,7 +6,7 @@
 
 DailCo ist eine native Android-Anwendung, die häufig benötigte Informationen und Werkzeuge zur persönlichen Organisation in einem individuell konfigurierbaren Dashboard vereint. Ziel des Projekts ist es, den Alltag mit möglichst wenigen Bedienungsschritten übersichtlich zu gestalten und persönliche Daten nach Möglichkeit auf dem Gerät zu halten.
 
-**Aktuelle Entwicklungsversion:** 0.9.1 · **Android:** ab 8.0 (API 26) · **Sprachen:** Deutsch und Englisch
+**Aktuelle Entwicklungsversion:** 0.9.2 · **Android:** ab 8.0 (API 26) · **Sprachen:** Deutsch und Englisch
 
 ## Funktionsumfang
 
@@ -59,6 +59,8 @@ DailCo wird als unabhängiges Softwareprojekt entwickelt. ChatGPT (OpenAI) unter
 
 Nach der öffentlichen Freigabe können nicht vertrauliche Fehlermeldungen und Verbesserungsvorschläge im Issues-Bereich des GitHub-Repositories eingereicht werden. Bitte persönliche Daten, Passwörter, private Kalenderadressen und Zugangstoken aus Anhängen, Protokollen und Screenshots entfernen.
 
-## Lizenzstatus
+## Lizenz
 
-Eine Lizenz wurde für diesen Entwicklungsstand noch nicht festgelegt. Die Lizenz für Weiterverbreitung und Beiträge muss vor der öffentlichen Veröffentlichung geklärt werden; diese README ist keine Lizenzfreigabe. Für Drittanbieterkomponenten und Daten gelten weiterhin deren jeweilige Lizenzen.
+Der eigene Projektquellcode, die selbst erstellten Ressourcen und die Projektdokumentation von DailCo stehen unter der **GNU General Public License, ausschließlich Version 3** (SPDX: `GPL-3.0-only`). Den vollständigen, verbindlichen Lizenztext enthält [LICENSE](LICENSE). Die Software wird ohne Gewährleistung nach Maßgabe der Lizenz bereitgestellt.
+
+Drittanbieterkomponenten einschließlich des Gradle-Wrappers und externe Daten behalten ihre jeweiligen Lizenzen und Hinweise; sie werden durch diese Erklärung nicht umlizenziert. Siehe [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) für die vorläufige Übersicht der direkten Abhängigkeiten und die Freigabeprüfungen. Die Prüfung indirekter Abhängigkeiten, der in APKs enthaltenen Lizenzhinweise, des zugehörigen Quellcodes und der Nutzungsbedingungen externer Dienste steht noch aus. Die öffentliche Freischaltung des Repositories und die Verteilung von APKs sind separate Entscheidungen.

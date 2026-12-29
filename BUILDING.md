@@ -2,7 +2,7 @@
 
 [README](README.md) · [Deutsch](README.de.md) · [Changelog](CHANGELOG.md) · [Privacy](PRIVACY.md)
 
-This guide applies to DailCo 0.9.1. Build from the project root (the directory containing `settings.gradle.kts` and `gradlew`).
+This guide applies to DailCo 0.9.2. Build from the project root (the directory containing `settings.gradle.kts` and `gradlew`).
 
 ## Requirements
 
@@ -17,7 +17,7 @@ This guide applies to DailCo 0.9.1. Build from the project root (the directory c
 | Java/Kotlin bytecode target | 17 |
 | UI | Jetpack Compose UI/Foundation 1.8.2, Material3 1.3.2 |
 | Application ID | `de.dailco.app` |
-| Version | `0.9.1`, version code `11` |
+| Version | `0.9.2`, version code `12` |
 
 Use a compatible Android Studio version or command-line Android SDK tools. Internet access is generally required for the initial Gradle distribution and dependency downloads; the build does not require a DailCo account or an Android Google account. Make sure the Android SDK is installed and available to Gradle via local configuration or environment variables. Do not commit `local.properties`.
 
@@ -64,8 +64,9 @@ Unit tests are located under `app/src/test/java/de/dailco/app/`:
 - `Calendar09Test.kt`: calendar subscription parsing and compatibility tests.
 - `CsvBackupTest.kt`: CSV list backup tests.
 - `UpdateTest.kt`: settings migrations and other functional checks.
+- `Update091Test.kt`: settings migration, news-source backup and commute preference logic.
 
-Run the test directory in Android Studio or `./gradlew testDebugUnitTest` from the command line. The user's local Android Studio validation of the 0.9.0 development state reported 40 passing unit tests. Version 0.9.1 adds nine unit tests; run the full suite on this source commit before releasing.
+Run the test directory in Android Studio or `./gradlew testDebugUnitTest` from the command line. The local validation of version 0.9.1 reported all 49 unit tests passing and successful emulator checks. Version 0.9.2 changes licence information, documentation and version metadata, not the functional modules or settings schema. Rerun all 49 tests and device checks on this commit before releasing.
 
 ### Device testing checklist for current versions
 
@@ -81,13 +82,13 @@ Run the test directory in Android Studio or `./gradlew testDebugUnitTest` from t
 - [ ] Check RSS/Atom limits and sorting, Bitcoin chart and provider failures; use test data and reasonable refresh intervals.
 - [ ] Test read-only IMAP with a dedicated test account; verify that no message is marked read, moved, deleted or sent. Check provider/certificate errors and offline behaviour.
 - [ ] Verify ordinary JSON exports exclude IMAP credentials and private iCalendar URLs; encrypted backup import must fail safely with wrong passwords or modified data. Test restoration with fictional data, keeping a separate backup.
-- [ ] Review About text, English/German wording and actual application version. Repeat on at least one real Android device in addition to the emulator where possible.
+- [ ] Review About text, English/German wording, offline GPL text and actual application version. Repeat on at least one real Android device in addition to the emulator where possible.
 
 ## Short usage guide (Deutsch)
 
 ### E-Mail-Konten
 
-Unter **Einstellungen → E-Mail** ein IMAP-Konto hinzufügen. Server-Hostname, TLS-Port (üblicherweise 993), Benutzername und Passwort bzw. App-Passwort des Anbieters eintragen. Angaben beim Anbieter prüfen, Verbindung testen und speichern. DailCo nutzt nur IMAP über TLS mit Serveridentitätsprüfung, öffnet den Posteingang lesend und zeigt Textvorschauen an. SMTP, OAuth2 und STARTTLS werden in 0.9.1 nicht angeboten. Bei einem Gerätewechsel die Konten neu anlegen oder die verschlüsselte Komplettsicherung verwenden. Ein Konto zu entfernen löscht nicht die Nachrichten auf dem Mailserver.
+Unter **Einstellungen → E-Mail** ein IMAP-Konto hinzufügen. Server-Hostname, TLS-Port (üblicherweise 993), Benutzername und Passwort bzw. App-Passwort des Anbieters eintragen. Angaben beim Anbieter prüfen, Verbindung testen und speichern. DailCo nutzt nur IMAP über TLS mit Serveridentitätsprüfung, öffnet den Posteingang lesend und zeigt Textvorschauen an. SMTP, OAuth2 und STARTTLS werden in 0.9.2 nicht angeboten. Bei einem Gerätewechsel die Konten neu anlegen oder die verschlüsselte Komplettsicherung verwenden. Ein Konto zu entfernen löscht nicht die Nachrichten auf dem Mailserver.
 
 ### Listen und Datensicherung
 
@@ -103,4 +104,4 @@ Ein Android-Systemkalender ist auch ohne Google-Konto möglich, beispielsweise m
 
 DailCo ist ein Entwicklungsprojekt vor Version 1.0. Es gibt keine periodische Hintergrundaktualisierung, keine Push-/Morgenbenachrichtigungen und kein Home-Screen-Widget. Die App bietet eine lesende Mailübersicht, keinen vollständigen Mailclient, und die Pendlerprognose bezieht sich auf einen gewählten Ort, nicht auf den Straßenverlauf. Einige Kalenderregeln und externe Dienste sind noch nicht umfassend getestet.
 
-Vor einer öffentlichen Freigabe sind insbesondere Lizenzwahl, Abhängigkeitsprüfung, Nutzungsbedingungen der Datenquellen, abschließende Datenschutz-/Sicherheitsprüfung und Signaturstrategie zu klären. Die vorhandenen Build-Hinweise und Tests sind kein Nachweis einer F-Droid-Aufnahme oder einer vollständigen reproduzierbaren Erstellung.
+Die Projektlizenz ist GPL-3.0-only. Vor einer öffentlichen Freigabe sind insbesondere die tatsächlich aufgelösten Abhängigkeiten, Lizenztexte und zugehörige Quellcodes, die Nutzungsbedingungen der Datenquellen, abschließende Datenschutz-/Sicherheitsprüfung und Signaturstrategie zu klären. Siehe [Drittanbieterhinweise](THIRD_PARTY_NOTICES.md). Die vorhandenen Build-Hinweise und Tests sind kein Nachweis einer F-Droid-Aufnahme oder einer vollständigen reproduzierbaren Erstellung.

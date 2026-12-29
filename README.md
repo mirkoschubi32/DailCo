@@ -6,7 +6,7 @@
 
 DailCo is a native Android application that combines frequently used information and personal organisation tools in a single, customisable dashboard. It is designed to make everyday information accessible with minimal interaction, while keeping personal data on the device wherever possible.
 
-**Current development version:** 0.9.1 · **Android:** 8.0 (API 26) or later · **Languages:** English and German
+**Current development version:** 0.9.2 · **Android:** 8.0 (API 26) or later · **Languages:** English and German
 
 ## Features
 
@@ -59,6 +59,8 @@ DailCo is developed as an independent software project. Its concept development,
 
 When the project is publicly available, non-sensitive bug reports and feature requests can be submitted via the repository's Issues area. Please remove personal information, passwords, private calendar links and access tokens from any attached logs or images.
 
-## Licence status
+## Licence
 
-A licence has not yet been selected for this development snapshot. The licence for redistribution and contributions must be finalised before public release; this README is not a licence grant. Third-party components and data retain their respective licences.
+DailCo's original project code and project-authored resources and documentation are licensed under the **GNU General Public License, version 3 only** (SPDX: `GPL-3.0-only`). See [LICENSE](LICENSE) for the complete terms. The software is provided without warranty as set out in that licence.
+
+Third-party components, including the Gradle wrapper, and external data are governed by their respective licences and notices; they are not relicensed by this declaration. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for the preliminary direct-dependency inventory and release checks. The review of resolved transitives, packaged notices, corresponding source availability and external provider terms is still pending. Repository visibility and public APK distribution are separate decisions.
