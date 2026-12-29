@@ -1,0 +1,13 @@
+{
+  "format": "DailCo-news",
+  "schema": 1,
+  "items": [
+    {
+      "name": "Beispiel (URL ersetzen)",
+      "url": "https://example.org/rss",
+      "keywords": "Linux,Android",
+      "exclude": "Sport",
+      "limit": 6
+    }
+  ]
+}
