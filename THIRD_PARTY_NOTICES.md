@@ -2,7 +2,7 @@
 
 [README](README.md) · [Deutsch](README.de.md) · [Project licence](LICENSE) · [Building](BUILDING.md)
 
-Status: preliminary inventory of the declared DailCo 0.9.2 dependencies, reviewed 2026-12-29. This is **not** an exhaustive bill of materials, a completed licence clearance, or an F-Droid approval. It records upstream licence information for the declared direct coordinates; the exact resolved runtime and build dependencies, binary contents, source availability and required notices still need review before public distribution.
+Status: resolved dependency inventory and technical licence review, 2026-12-29. The local Gradle reports contained 84 release, 93 test/debug and 150 build coordinates; all were found in the cache inventory. The previous unsigned APK and its seven extracted licence entries were checked. The exact Mail/Activation 1.6.8 source archives were reviewed. This is **not** a legal clearance, an exact binary SBOM or F-Droid approval. Rebuild and verify the updated APK and complete the remaining release checks below.
 
 DailCo's original project code, project-authored resources and documentation are GPL-3.0-only. This does not change the licences applicable to third-party materials, the Gradle wrapper, or external data. Retain the applicable licence texts, copyright and attribution notices and make corresponding source available as required by the actual component licence and the distribution method.
 
@@ -16,10 +16,37 @@ DailCo's original project code, project-authored resources and documentation are
 | androidx.compose.foundation:foundation | 1.8.2 | Apache-2.0 (AndroidX project) | [AndroidX](https://github.com/androidx/androidx) |
 | androidx.compose.material3:material3 | 1.3.2 | Apache-2.0 (AndroidX project) | [AndroidX](https://github.com/androidx/androidx) |
 | org.jetbrains.kotlinx:kotlinx-coroutines-android | 1.10.2 | Apache-2.0 | [kotlinx.coroutines licence](https://github.com/Kotlin/kotlinx.coroutines/blob/master/LICENSE.txt) |
-| com.sun.mail:android-mail | 1.6.8 | EPL-2.0 with GPL-2.0 + Classpath exception as secondary licence; parent metadata also references EDL-1.0 | [Versioned Maven POM](https://central.sonatype.com/artifact/com.sun.mail/android-mail/1.6.8), [parent](https://central.sonatype.com/artifact/com.sun.mail/android/1.6.8) |
-| com.sun.mail:android-activation | 1.6.8 | POM header: EDL-1.0 (BSD-3-Clause); parent licence metadata also includes EPL-2.0 and GPL-2.0 + Classpath exception. Check each bundled component's actual notices. | [Versioned Maven POM](https://central.sonatype.com/artifact/com.sun.mail/android-activation/1.6.8), [parent](https://central.sonatype.com/artifact/com.sun.mail/android/1.6.8) |
+| com.sun.mail:android-mail | 1.6.8 | EPL-2.0 OR GPL-2.0 WITH Classpath-exception-2.0; confirmed in 234 Java source headers | [Versioned Maven POM](https://central.sonatype.com/artifact/com.sun.mail/android-mail/1.6.8), [parent](https://central.sonatype.com/artifact/com.sun.mail/android/1.6.8) |
+| com.sun.mail:android-activation | 1.6.8 | EDL-1.0 (BSD-3-Clause); confirmed in 24 Java source headers. Shared archive-level Jakarta Mail licence/notice also preserved. | [Versioned Maven POM](https://central.sonatype.com/artifact/com.sun.mail/android-activation/1.6.8), [parent](https://central.sonatype.com/artifact/com.sun.mail/android/1.6.8) |
 
-Apache-2.0 code can be combined with GPLv3 code with applicable notices preserved. See [GNU GPLv3 quick guide](https://www.gnu.org/licenses/quick-guide-gplv3.html). The GNU Classpath exception is important for linking independent modules to a GPLv2 library; it does not simply change GPLv2 into GPLv3. Jakarta Mail and its Android activation fork keep upstream terms. Review actual files and their applicable exception or permissive licence, rather than relying solely on inherited Maven metadata. See [Eclipse licence explanation](https://blogs.eclipse.org/post/wayne-beaton/eclipse-project-licenses) and the [Classpath exception](https://www.gnu.org/software/classpath/license.html).
+Apache-2.0 code can be combined with GPLv3 code with applicable notices preserved. See [GNU GPLv3 quick guide](https://www.gnu.org/licenses/quick-guide-gplv3.html). The GNU Classpath exception is important for linking independent modules to a GPLv2 library; it does not simply change GPLv2 into GPLv3. Jakarta Mail and its Android activation fork keep upstream terms. The exact 1.6.8 Java source headers were checked; the two libraries retain their separate upstream terms. See [Eclipse licence explanation](https://blogs.eclipse.org/post/wayne-beaton/eclipse-project-licenses) and the [Classpath exception](https://www.gnu.org/software/classpath/license.html).
+
+## Resolved release inventory and offline notices
+
+The full 84-coordinate release inventory is available in [Third-Party-Index.txt](app/src/main/assets/licenses/Third-Party-Index.txt). The list includes metadata, BOMs and variants, not 84 separately embedded binary archives. The principal licences are Apache-2.0 (AndroidX, Kotlin, kotlinx.coroutines, JetBrains Annotations, Guava ListenableFuture and JSpecify), and the distinct Mail/Activation licences described above.
+
+The following files are supplied with the project and will also be packaged as app assets; the plain-text versions are readable under Settings → About → Third-party licences (offline):
+
+- [Apache-2.0.txt](app/src/main/assets/licenses/Apache-2.0.txt)
+- [Jakarta-Mail-LICENSE.md](app/src/main/assets/licenses/Jakarta-Mail-LICENSE.md)
+- [Jakarta-Mail-NOTICE.md](app/src/main/assets/licenses/Jakarta-Mail-NOTICE.md)
+- [Eclipse-Specification-License.html](app/src/main/assets/licenses/Eclipse-Specification-License.html)
+- [Android-Activation-EDL-1.0.txt](app/src/main/assets/licenses/Android-Activation-EDL-1.0.txt)
+- [Mail-Activation-Copyright.txt](app/src/main/assets/licenses/Mail-Activation-Copyright.txt)
+- [Eclipse-Specification-License.txt](app/src/main/assets/licenses/Eclipse-Specification-License.txt)
+- [Third-Party-Index.txt](app/src/main/assets/licenses/Third-Party-Index.txt)
+
+
+The Apache text, Jakarta Mail LICENSE/NOTICE and original Eclipse specification licence are unchanged upstream bytes from the supplied archives. Android-Activation-EDL-1.0.txt combines the original copyright notices from the 1.6.8 source headers with the EDL/BSD-3-Clause conditions preserved in the inspected upstream Jakarta Activation licensing text. This addresses the missing EDL text; the source archives also contain the shared Jakarta Mail LICENSE/NOTICE, which are retained. The copyright file includes original distinct copyright lines (including Jason Mehrens where applicable).
+
+### Exact source archives and distribution
+
+The inspected source archives match the Gradle cache SHA-256 evidence:
+
+- android-mail-1.6.8-sources.jar: `7763e3823802a4552889b126c1f7d3ff00a55fcb3e550b6c2e0867bc9e1dfa24`
+- android-activation-1.6.8-sources.jar: `0fb02660786f154580b62d1636096c19a0d187db238e30f753635463b363f743`
+
+The upstream project is [Jakarta Mail](https://github.com/eclipse-ee4j/mail). The versioned source artefacts are listed at [android-mail 1.6.8](https://central.sonatype.com/artifact/com.sun.mail/android-mail/1.6.8) and [android-activation 1.6.8](https://central.sonatype.com/artifact/com.sun.mail/android-activation/1.6.8). Before distributing an APK, verify and make the complete corresponding sources and necessary build scripts available under their applicable licences in a manner appropriate to the release. Preserve the exact source artefacts; a generic link to the project or a source JAR without sufficient build context is not itself proof of compliance. Do not copy test/build dependencies into the release distribution unnecessarily.
 
 ## Build, debug and tests (not automatically release-runtime dependencies)
 
@@ -40,15 +67,15 @@ The direct review identified no obvious blocker for choosing GPL-3.0-only for th
 
 Before public GitHub APK distribution or F-Droid submission:
 
-1. Generate the resolved Gradle dependency reports locally. Direct declarations do not establish which exact transitive dependencies or variants are selected. Run from the project root (files go outside the Git working tree):
+1. The resolved Gradle dependency reports have been generated and inspected for 0.9.2. Regenerate after dependency changes: Direct declarations do not establish which exact transitive dependencies or variants are selected. Run from the project root (files go outside the Git working tree):
    ```bash
    ./gradlew :app:dependencies --configuration releaseRuntimeClasspath --console=plain > "$HOME/DailCo_Abhaengigkeiten_Release.txt"
    ./gradlew :app:dependencies --configuration debugUnitTestRuntimeClasspath --console=plain > "$HOME/DailCo_Abhaengigkeiten_Tests.txt"
    ./gradlew :app:buildEnvironment --console=plain > "$HOME/DailCo_Build_Umgebung.txt"
    ```
    Inspect versions, resolution errors, all transitive libraries and FOSS eligibility; do not treat a successful dependency-report command as a completed licence audit.
-2. Check the actual downloaded AARs/JARs and the assembled release APK, preserve all upstream licence texts, copyright/attribution notices and exception texts, and document their distribution obligations. The present Gradle packaging merges a set of common META-INF/LICENSE and NOTICE names; this alone is not proof that every required notice survives packaging. Supply applicable third-party notices and corresponding source as required by the actual release.
-3. Review Android build tooling, prebuilt wrapper provenance, source availability, reproducibility and signing. Ensure the source tag corresponds to the binary. The original DailCo GPL text is included offline in About; the preliminary inventory is not a substitute for complete third-party notices.
+2. Rebuild and verify the updated APK contains the offline notices listed above. The previous APK and the cache-extracted documents were checked, including the Mail/Activation source headers. Individual Apache-source attribution headers have not all been independently reviewed; complete the required attribution and corresponding-source checks before public distribution.
+3. Review Android build tooling, prebuilt wrapper provenance, source availability, reproducibility and signing. Ensure the source tag corresponds to the binary.
 4. Review the external data providers separately: Open-Meteo, Kraken, chosen RSS/Atom feeds, iCalendar and IMAP. Their data licences, terms, attribution and access rules are not made GPL by the app licence. See [PRIVACY.md](PRIVACY.md).
 5. Verify the rights to release all original code and assets under GPL, including AI-assisted contributions. Do not publish private data, keys, private feed or calendar URLs, or signing secrets.
 6. Re-run all unit tests and test the actual device build. Keep the Git repository private until the owner decides to publish after the outstanding review.
@@ -57,4 +84,4 @@ Relevant F-Droid documentation: [Inclusion Policy](https://f-droid.org/docs/Incl
 
 ## Kurzfassung (Deutsch)
 
-Die eigene Software ist GPL-3.0-only. Die eingebundenen Komponenten behalten ihre eigenen Open-Source-Lizenzen. Bei den E-Mail-Bibliotheken sind Lizenzkombinationen und Ausnahmen zu beachten. JUnit und JSON-java werden hier nur in JVM-Unit-Tests verwendet. Die oben stehende Liste basiert auf den direkt deklarierten Abhängigkeiten, nicht auf einem vollständigen aus Gradle ermittelten Abhängigkeitsbaum. Vollständige Drittanbieterhinweise, die Quellcode-Bereitstellung, externe Dienste und die F-Droid-Eignung werden erst nach Prüfung des realen Builds abschließend bewertet.
+Die eigene Software ist GPL-3.0-only. Die eingebundenen Komponenten behalten ihre eigenen Open-Source-Lizenzen. Bei den E-Mail-Bibliotheken sind Lizenzkombinationen und Ausnahmen zu beachten. JUnit und JSON-java werden hier nur in JVM-Unit-Tests verwendet. Das vollständige aufgelöste Release-Inventar ist oben verlinkt; die Mail-/Activation-Quellarchive wurden geprüft. Die Lizenztexte sind offline in der App vorgesehen. Der aktualisierte Build, die vollständige Quellcode-Bereitstellung, noch erforderliche individuelle Hinweise, externe Dienste und F-Droid-Eignung sind vor der Veröffentlichung zu prüfen.

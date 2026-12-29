@@ -8,7 +8,7 @@ This file records the development history of DailCo, consolidated from the origi
 
 - Selected GNU GPL version 3 only (GPL-3.0-only) for the original DailCo project.
 - Added the full GPL licence to the repository and an offline-readable copy in About, plus links to the licence and the preliminary third-party dependency inventory.
-- Updated project documentation. The resolved dependency, packaged notices, corresponding-source and provider-terms checks remain open before public release.
+- Added the resolved runtime inventory and offline third-party notices; identified and added the Android Activation EDL/BSD text and original Jakarta Mail licence/notice. The updated APK, remaining attribution and corresponding-source checks and provider terms remain to be verified before public release.
 - Version code 12; settings schema 10 unchanged. No functional-module changes. Rerun the 49 unit tests and the device checks before tagging.
 
 ## 0.9.1
