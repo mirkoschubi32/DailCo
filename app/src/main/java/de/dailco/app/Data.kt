@@ -28,6 +28,12 @@ data class Weather(
     val hours: List<Hour>, val days: List<DailyWeather>, val zone: ZoneId
 ) {
     fun dayOn(date: LocalDate): DailyWeather? = days.firstOrNull{it.date == date}
+    fun isDayAt(time:LocalDateTime):Boolean {
+        val day=dayOn(time.toLocalDate()) ?: return true
+        val sunrise=day.sunrise ?: return true
+        val sunset=day.sunset ?: return true
+        return if(sunrise<sunset)time>=sunrise&&time<sunset else true
+    }
     fun hourAt(date: LocalDate,time: LocalTime): Hour? =
         hours.firstOrNull { it.time.toLocalDate()==date && it.time.hour==time.hour }
     fun localDate(at: Instant): LocalDate = at.atZone(zone).toLocalDate()
@@ -84,14 +90,19 @@ private fun encode(s: String) = URLEncoder.encode(s, "UTF-8")
 private fun hash(s: String) = MessageDigest.getInstance("SHA-256").digest(s.toByteArray()).joinToString("") { "%02x".format(it.toInt() and 255) }
 
 object Net {
-    fun get(url: String, maxBytes: Int = 2_000_000): String {
+    fun get(url: String, maxBytes: Int = 2_000_000, articleHtml:Boolean=false): String {
         require(validHttps(url))
         var current = url
         repeat(5) {
+            if(articleHtml)require(publicArticleHost(URL(current).host)){"Non-public article host"}
             val c = URL(current).openConnection() as HttpURLConnection
             try {
                 c.connectTimeout = 8000; c.readTimeout = 12000
                 c.instanceFollowRedirects = false
+                if(articleHtml){
+                    c.useCaches=false
+                    c.setRequestProperty("Accept","text/html, application/xhtml+xml")
+                }
                 c.setRequestProperty("User-Agent", "DailCo/${BuildConfig.VERSION_NAME} (Android)")
                 val code = c.responseCode
                 if (code in 300..399) {
@@ -100,6 +111,7 @@ object Net {
                     require(validHttps(current)) { "Unsicheres Weiterleitungsziel" }
                 } else {
                     check(code in 200..299) { "HTTP $code" }
+                    if(articleHtml)require(c.contentType?.substringBefore(';')?.trim()?.lowercase(Locale.ROOT) in setOf("text/html","application/xhtml+xml")){"Unsupported article format"}
                     c.inputStream.use { input ->
                         val bytes = java.io.ByteArrayOutputStream()
                         val buffer = ByteArray(8192)

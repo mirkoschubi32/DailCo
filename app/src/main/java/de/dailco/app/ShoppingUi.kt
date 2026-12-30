@@ -39,6 +39,7 @@ internal object ShoppingScrollBoundary:NestedScrollConnection {
 @Composable
 internal fun ShoppingDashboard(s:Settings,onChange:(Settings)->Boolean) {
     var edit by remember { mutableStateOf<ShoppingItem?>(null) }
+    var quantityFocus by remember{mutableStateOf(false)}
     var delete by remember { mutableStateOf<ShoppingItem?>(null) }
     var categoriesOpen by remember { mutableStateOf(false) }
     var lastCategory by remember { mutableStateOf("") }
@@ -53,7 +54,7 @@ internal fun ShoppingDashboard(s:Settings,onChange:(Settings)->Boolean) {
         Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){
             Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
                 Row(Modifier.weight(1f),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)){
-                    Text(s.tr("Einkaufsliste","Shopping list"),style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold,modifier=Modifier.weight(1f,fill=false))
+                    Text(s.tr("Einkaufsliste","Shopping list"),style=if(s.shoppingExpanded)MaterialTheme.typography.titleLarge else MaterialTheme.typography.titleMedium,fontWeight=FontWeight.Bold,modifier=Modifier.weight(1f,fill=false))
                     if(!s.shoppingExpanded)Text("${s.shopping.count{it.prioritized}} "+s.tr("markiert","marked"),style=MaterialTheme.typography.labelMedium,maxLines=2,modifier=Modifier.weight(1f))
                 }
                 InfoButton(s.tr("Einkaufsliste","Shopping list"),s.tr(
@@ -72,11 +73,17 @@ internal fun ShoppingDashboard(s:Settings,onChange:(Settings)->Boolean) {
                     },label={Text("A–Z")})
                     TextButton(enabled=s.shopping.size<MAX_SHOPPING_ITEMS,onClick={
                         val cat=lastCategory.takeIf{it in s.shoppingCategories}.orEmpty()
-                        edit=ShoppingItem(UUID.randomUUID().toString(),"",category=cat)
+                        quantityFocus=false;edit=ShoppingItem(UUID.randomUUID().toString(),"",category=cat)
                     }){Text(s.tr("+ Artikel","+ Item"))}
                 }
                 if(s.shopping.size>=MAX_SHOPPING_ITEMS)Text(s.tr("500 Artikel erreicht.","500 items reached."),style=MaterialTheme.typography.bodySmall)
-                if(groups.isEmpty())Text(if(search.isBlank())s.tr("Noch keine Einkaufsartikel.","No shopping items yet.") else s.tr("Keine Treffer.","No matches."))
+                if(groups.isEmpty()){
+                    Text(if(search.isBlank())s.tr("Noch keine Einkaufsartikel.","No shopping items yet.") else s.tr("Keine Treffer.","No matches."))
+                    if(search.isNotBlank())TextButton(enabled=s.shopping.size<MAX_SHOPPING_ITEMS,onClick={
+                        quantityFocus=false
+                        edit=ShoppingItem(UUID.randomUUID().toString(),search.trim().take(200),category=lastCategory.takeIf{it in s.shoppingCategories}.orEmpty())
+                    }){Text(s.tr("+ Gesuchten Artikel anlegen","+ Add searched item"))}
+                }
                 else {
                     if(listState.canScrollForward||listState.canScrollBackward){
                         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.End){
@@ -112,8 +119,12 @@ internal fun ShoppingDashboard(s:Settings,onChange:(Settings)->Boolean) {
                                             Text(item.title,fontWeight=if(selected)FontWeight.Bold else FontWeight.Normal)
                                             if(selected&&item.category.isNotEmpty())Text(item.category,style=MaterialTheme.typography.labelSmall)
                                         }
+                                        val quantityLabel=s.tr("Menge bearbeiten","Edit quantity")
+                                        TextButton(onClick={quantityFocus=true;edit=item},modifier=Modifier.widthIn(max=76.dp).semantics{contentDescription=quantityLabel},contentPadding=PaddingValues(horizontal=4.dp)){
+                                            Text(item.quantity.ifBlank{"+"},maxLines=1,overflow=TextOverflow.Ellipsis,color=fg)
+                                        }
                                         val editLabel=s.tr("Artikel bearbeiten","Edit item")
-                                        IconButton(onClick={edit=item},modifier=Modifier.semantics{contentDescription=editLabel}){
+                                        IconButton(onClick={quantityFocus=false;edit=item},modifier=Modifier.semantics{contentDescription=editLabel}){
                                             Text("✎",fontSize=22.sp,color=fg)
                                         }
                                         val deleteLabel=s.tr("Artikel löschen","Delete item")
@@ -132,11 +143,11 @@ internal fun ShoppingDashboard(s:Settings,onChange:(Settings)->Boolean) {
     }
 
     edit?.let{original->
-        ShoppingEditor(s,original,onDismiss={edit=null},onSave={updated->
+        ShoppingEditor(s,original,quantityFocus,onDismiss={edit=null},onSave={updated->
             val exists=s.shopping.any{it.id==updated.id}
             val items=if(exists)s.shopping.map{if(it.id==updated.id)updated else it} else s.shopping+updated
             if(items.size<=MAX_SHOPPING_ITEMS&&onChange(s.copy(shopping=items))){
-                lastCategory=updated.category;edit=null
+                lastCategory=updated.category;edit=null;if(!exists)search=""
             }
         })
     }
@@ -149,8 +160,9 @@ internal fun ShoppingDashboard(s:Settings,onChange:(Settings)->Boolean) {
 }
 
 @Composable
-private fun ShoppingEditor(s:Settings,original:ShoppingItem,onDismiss:()->Unit,onSave:(ShoppingItem)->Unit){
+private fun ShoppingEditor(s:Settings,original:ShoppingItem,quantityFocus:Boolean,onDismiss:()->Unit,onSave:(ShoppingItem)->Unit){
     var title by remember(original.id){mutableStateOf(original.title)}
+    var quantity by remember(original.id){mutableStateOf(original.quantity)}
     var category by remember(original.id){mutableStateOf(original.category)}
     var menu by remember{mutableStateOf(false)}
     val exists=s.shopping.any{it.id==original.id}
@@ -159,8 +171,10 @@ private fun ShoppingEditor(s:Settings,original:ShoppingItem,onDismiss:()->Unit,o
             Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
                 val focus=remember{FocusRequester()}
                 val keyboard=LocalSoftwareKeyboardController.current
-                OutlinedTextField(title,{title=it.take(200)},label={Text(s.tr("Artikel / Menge","Item / quantity"))},singleLine=true,
-                    modifier=Modifier.fillMaxWidth().focusRequester(focus))
+                OutlinedTextField(title,{title=it.take(200)},label={Text(s.tr("Artikel","Item"))},singleLine=true,
+                    modifier=if(quantityFocus)Modifier.fillMaxWidth() else Modifier.fillMaxWidth().focusRequester(focus))
+                OutlinedTextField(quantity,{quantity=it.filterNot{c->c.isISOControl()}.take(MAX_QUANTITY_LENGTH)},label={Text(s.tr("Menge (optional)","Quantity (optional)"))},singleLine=true,
+                    modifier=if(quantityFocus)Modifier.fillMaxWidth().focusRequester(focus) else Modifier.fillMaxWidth())
                 LaunchedEffect(original.id){
                     // Wait for the dialog to attach its window so the IME can open.
                     delay(150);focus.requestFocus();keyboard?.show()
@@ -179,7 +193,7 @@ private fun ShoppingEditor(s:Settings,original:ShoppingItem,onDismiss:()->Unit,o
             }
         },
         confirmButton={TextButton(enabled=title.isNotBlank()&&(exists||s.shopping.size<MAX_SHOPPING_ITEMS),
-            onClick={onSave(original.copy(title=title.trim(),category=category.takeIf{it in s.shoppingCategories}.orEmpty()))}){Text(s.tr("Speichern","Save"))}},
+            onClick={onSave(original.copy(title=title.trim(),category=category.takeIf{it in s.shoppingCategories}.orEmpty(),quantity=checkedQuantity(quantity)))}){Text(s.tr("Speichern","Save"))}},
         dismissButton={TextButton(onClick=onDismiss){Text(s.tr("Abbrechen","Cancel"))}})
 }
 

@@ -44,7 +44,7 @@ const val MAX_CATEGORY_LENGTH = 80
 val calendarDayOptions = listOf(1,3,7,14,30)
 const val MAX_COMMUTE_MINUTES = 180
 const val DEFAULT_COMMUTE_MINUTES = 30
-data class ShoppingItem(val id:String,val title:String,val prioritized:Boolean=false,val category:String="")
+data class ShoppingItem(val id:String,val title:String,val prioritized:Boolean=false,val category:String="",val quantity:String="")
 internal fun sortedShopping(items:List<ShoppingItem>):List<ShoppingItem> =
     items.filter{it.prioritized}+items.filterNot{it.prioritized}
 internal fun validCommuteDuration(minutes:Int)=minutes in 1..MAX_COMMUTE_MINUTES
@@ -175,7 +175,7 @@ data class Settings(
     val selectedAndroidCalendars get()=(calendars+wasteCalendars).distinct()
     fun withAndroidCalendars(keys:List<CalendarKey>)=copy(calendars=keys.distinct(),wasteCalendars=emptyList(),separateWaste=false)
     fun json(): JSONObject = JSONObject().apply {
-        put("format", "DailCo-settings"); put("schema", 10)
+        put("format", "DailCo-settings"); put("schema", 11)
         put("userName", userName); put("language", language); put("theme", theme)
         put("location", location?.let { JSONObject().put("name", it.name).put("latitude", it.latitude).put("longitude", it.longitude) } ?: JSONObject.NULL)
         put("commuteThere", commuteThere); put("commuteBack", commuteBack)
@@ -189,7 +189,7 @@ data class Settings(
         put("bitcoinPeriod", bitcoinPeriod.name)
         put("intervals", intervals.json()); put("showWeeklyForecast",showWeeklyForecast); put("palette",palette.json())
         put("todos", JSONArray(todos.map { JSONObject().put("id", it.id).put("title", it.title).put("completed", it.completed) }))
-        put("shopping",JSONArray(shopping.map{JSONObject().put("id",it.id).put("title",it.title).put("prioritized",it.prioritized).put("category",it.category)}))
+        put("shopping",JSONArray(shopping.map{JSONObject().put("id",it.id).put("title",it.title).put("prioritized",it.prioritized).put("category",it.category).put("quantity",it.quantity)}))
         put("shoppingExpanded",shoppingExpanded)
         put("shoppingCategories",JSONArray(shoppingCategories));put("shoppingAlphabetical",shoppingAlphabetical)
         put("calendarDays",calendarDays)
@@ -216,7 +216,7 @@ data class Settings(
                    legacyAlphabetical:Boolean=false,legacyNotes:List<Note> = emptyList(),legacyCalendarSubscriptions:List<CalendarSubscription> = emptyList()): Settings {
             val j = JSONObject(raw)
             val schema = j.getInt("schema")
-            require(j.getString("format") == "DailCo-settings" && schema in 1..10) { "Unbekanntes Backup-Format / Unsupported backup" }
+            require(j.getString("format") == "DailCo-settings" && schema in 1..11) { "Unbekanntes Backup-Format / Unsupported backup" }
             val loc = if (j.isNull("location")) null else j.getJSONObject("location").let {
                 val latitude = it.getDouble("latitude"); val longitude = it.getDouble("longitude")
                 require(latitude in -90.0..90.0 && longitude in -180.0..180.0)
@@ -275,7 +275,7 @@ data class Settings(
                 require(java.util.UUID.fromString(id).toString()==id) { "Ungültige Artikel-ID / Invalid item ID" }
                 val title=it.getString("title").trim()
                 require(title.isNotEmpty()&&title.length<=200) { "Ungültiger Artikel / Invalid item" }
-                ShoppingItem(id,title,it.getBoolean("prioritized"),if(schema<7)"" else it.getString("category"))
+                ShoppingItem(id,title,it.getBoolean("prioritized"),if(schema<7)"" else it.getString("category"),if(schema<11)"" else checkedQuantity(it.get("quantity") as? String ?: error("Invalid quantity")))
             }
             require(shopping.size<=MAX_SHOPPING_ITEMS && shopping.map{it.id}.distinct().size==shopping.size)
             require(shopping.all{it.category.isEmpty()||it.category in categories}) { "Unbekannte Einkaufskategorie / Unknown shopping category" }

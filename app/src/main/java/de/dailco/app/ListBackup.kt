@@ -6,6 +6,9 @@ import java.text.Collator
 import java.util.Locale
 import java.util.UUID
 
+internal const val MAX_QUANTITY_LENGTH=40
+internal fun checkedQuantity(value:String):String = value.trim().also{require(it.length<=MAX_QUANTITY_LENGTH&&it.none{c->c.isISOControl()}){"Ungültige Menge / Invalid quantity"}}
+
 internal enum class BackupKind(val id:String) { ALL("settings"), SHOPPING("shopping"), TODO("todo"), NEWS("news") }
 
 internal fun validCategory(name:String,categories:List<String>,except:String?=null):Boolean =
@@ -40,11 +43,11 @@ internal fun shoppingGroups(items:List<ShoppingItem>,categories:List<String>,alp
 // Separate, human-editable UTF-8 JSON files do not require internal UUIDs.
 // New IDs prevent repeated or edited entries from causing duplicate lazy-list keys.
 internal fun exportList(s:Settings,kind:BackupKind):String {
-    val j=JSONObject().put("format","DailCo-${kind.id}").put("schema",1)
+    val j=JSONObject().put("format","DailCo-${kind.id}").put("schema",if(kind==BackupKind.SHOPPING)2 else 1)
     when(kind){
         BackupKind.SHOPPING -> j.put("categories",JSONArray(s.shoppingCategories))
             .put("alphabetical",s.shoppingAlphabetical)
-            .put("items",JSONArray(s.shopping.map{JSONObject().put("title",it.title).put("category",it.category).put("prioritized",it.prioritized)}))
+            .put("items",JSONArray(s.shopping.map{JSONObject().put("title",it.title).put("category",it.category).put("prioritized",it.prioritized).put("quantity",it.quantity)}))
         BackupKind.TODO -> j.put("items",JSONArray(s.todos.map{JSONObject().put("title",it.title).put("completed",it.completed)}))
         BackupKind.NEWS -> j.put("items",JSONArray(s.feeds.map{feedJson(it)}))
         // Private iCal links may contain access tokens. Only encrypted full backups include them.
@@ -83,7 +86,7 @@ private fun readFeed(item:JSONObject):Feed {
 internal fun decodeList(raw:String,kind:BackupKind):ListImport {
     require(kind!=BackupKind.ALL)
     val j=JSONObject(raw)
-    require(j.getString("format")=="DailCo-${kind.id}" && j.getInt("schema")==1) { "Falsches Dateiformat / Wrong file format" }
+    require(j.getString("format")=="DailCo-${kind.id}" && j.getInt("schema") in (if(kind==BackupKind.SHOPPING)1..2 else 1..1)) { "Falsches Dateiformat / Wrong file format" }
     val rows=j.getJSONArray("items")
     val limit=when(kind){BackupKind.SHOPPING->MAX_SHOPPING_ITEMS;BackupKind.TODO->200;BackupKind.NEWS->MAX_FEEDS;BackupKind.ALL->error("Not a list backup")}
     require(rows.length()<=limit) { "Zu viele Einträge / Too many entries" }
@@ -103,7 +106,7 @@ internal fun decodeList(raw:String,kind:BackupKind):ListImport {
         val i=rows.getJSONObject(it)
         val cat=if(i.has("category"))i.get("category") as? String ?: error("Ungültige Kategorie / Invalid category") else ""
         require(cat.isEmpty()||cat in categories) { "Unbekannte Kategorie / Unknown category: $cat" }
-        ShoppingItem(UUID.randomUUID().toString(),title(i),bool(i,"prioritized"),cat)
+        ShoppingItem(UUID.randomUUID().toString(),title(i),bool(i,"prioritized"),cat,if(i.has("quantity"))checkedQuantity(i.get("quantity") as? String ?: error("Invalid quantity")) else "")
     }
     return ListImport(kind,items,categories,bool(j,"alphabetical"))
 }

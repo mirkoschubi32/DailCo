@@ -67,7 +67,7 @@ The direct review identified no obvious blocker for choosing GPL-3.0-only for th
 
 Before public GitHub APK distribution or F-Droid submission:
 
-1. The resolved Gradle dependency reports have been generated and inspected for 0.9.2. Regenerate after dependency changes: Direct declarations do not establish which exact transitive dependencies or variants are selected. Run from the project root (files go outside the Git working tree):
+1. The resolved Gradle dependency reports have been generated and inspected for 0.9.2. Version 0.9.3 does not change the declared dependencies; regenerate and compare the release dependency graph before distribution. Regenerate after dependency changes: Direct declarations do not establish which exact transitive dependencies or variants are selected. Run from the project root (files go outside the Git working tree):
    ```bash
    ./gradlew :app:dependencies --configuration releaseRuntimeClasspath --console=plain > "$HOME/DailCo_Abhaengigkeiten_Release.txt"
    ./gradlew :app:dependencies --configuration debugUnitTestRuntimeClasspath --console=plain > "$HOME/DailCo_Abhaengigkeiten_Tests.txt"

@@ -1,5 +1,6 @@
 package de.dailco.app
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -18,6 +19,11 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -41,7 +47,7 @@ private fun date(time:Long?,s:Settings):String = time?.let {
 @Composable
 internal fun MailDashboard(
     s:Settings,accounts:List<MailAccount>,storeFailed:Boolean,results:List<InboxResult>,running:Boolean,
-    onSettings:()->Unit,onOpen:(MailAccount,MailHeader)->Unit
+    onSettings:()->Unit,onOpen:(MailAccount,MailHeader)->Unit,toggleBusy:Boolean,mutationError:String?,onToggle:(MailAccount,MailHeader)->Unit
 ) {
     if(storeFailed) {
         Text(s.tr("E-Mail-Konten konnten nicht entschlüsselt werden. Aus Sicherheitsgründen werden keine Konten überschrieben.","Email accounts could not be decrypted. No accounts will be overwritten."),color=MaterialTheme.colorScheme.error)
@@ -53,6 +59,7 @@ internal fun MailDashboard(
         return
     }
     if(running)LinearProgressIndicator(Modifier.fillMaxWidth())
+    mutationError?.let{Text(it,color=MaterialTheme.colorScheme.error,style=MaterialTheme.typography.bodySmall)}
     val listState=rememberLazyListState()
     var expandedAccounts by remember{mutableStateOf(emptySet<String>())}
     Box(Modifier.fillMaxWidth()){
@@ -82,12 +89,18 @@ internal fun MailDashboard(
                         item(key="mail-message:${account.id}:${h.uidValidity}:${h.uid}:$i"){
                             Column(Modifier.fillMaxWidth()){
                                 if(i>0)HorizontalDivider()
-                                Column(Modifier.fillMaxWidth().clickable{onOpen(account,h)}.padding(vertical=6.dp),verticalArrangement=Arrangement.spacedBy(3.dp)){
+                                Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+                                Column(Modifier.weight(1f).clickable{onOpen(account,h)}.padding(vertical=6.dp),verticalArrangement=Arrangement.spacedBy(3.dp)){
                                     Text((if(h.unread)"● " else "")+h.sender.ifBlank{s.tr("Unbekannter Absender","Unknown sender")},
                                         style=MaterialTheme.typography.labelMedium,color=if(h.unread)MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                                         maxLines=1,overflow=TextOverflow.Ellipsis)
                                     Text(h.subject.ifBlank{s.tr("(Kein Betreff)","(No subject)")},fontWeight=if(h.unread)FontWeight.Bold else FontWeight.Normal,maxLines=2,overflow=TextOverflow.Ellipsis)
                                     Text(date(h.date,s),style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                                val statusLabel=if(h.unread)s.tr("Ungelesen – als gelesen markieren","Unread – mark as read") else s.tr("Gelesen – als ungelesen markieren","Read – mark as unread")
+                                IconButton(enabled=!toggleBusy&&result?.failure==null,onClick={onToggle(account,h)},modifier=Modifier.semantics{contentDescription=statusLabel}){
+                                    MailStatusEnvelope(h.unread,!toggleBusy&&result?.failure==null)
+                                }
                                 }
                             }
                         }
@@ -105,6 +118,25 @@ internal fun MailDashboard(
             }
         }
         TileScrollIndicator(listState)
+    }
+}
+
+@Composable
+private fun MailStatusEnvelope(unread:Boolean,enabled:Boolean){
+    val color=(if(unread)MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant).let{if(enabled)it else it.copy(alpha=0.38f)}
+    Canvas(Modifier.size(24.dp)){
+        val w=size.width;val h=size.height;val stroke=1.6.dp.toPx()
+        val left=w*0.1f;val right=w*0.9f
+        val top=if(unread)h*0.23f else h*0.43f;val bottom=h*0.84f
+        drawRect(color,topLeft=Offset(left,top),size=Size(right-left,bottom-top),style=Stroke(stroke))
+        if(unread){
+            drawLine(color,Offset(left,top),Offset(w/2,h*0.58f),stroke)
+            drawLine(color,Offset(right,top),Offset(w/2,h*0.58f),stroke)
+            drawCircle(color,radius=w*0.11f,center=Offset(w*0.85f,h*0.14f))
+        }else{
+            drawLine(color,Offset(left,top),Offset(w/2,h*0.1f),stroke)
+            drawLine(color,Offset(right,top),Offset(w/2,h*0.1f),stroke)
+        }
     }
 }
 

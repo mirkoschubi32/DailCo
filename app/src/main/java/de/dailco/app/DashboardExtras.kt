@@ -25,7 +25,7 @@ import kotlinx.coroutines.delay
 import java.util.UUID
 import java.util.Locale
 
-internal data class TileExpansion(val expanded:Boolean,val onChange:(Boolean)->Unit,val summary:String?=null,val language:String="de")
+internal data class TileExpansion(val expanded:Boolean,val onChange:(Boolean)->Unit,val summary:String?=null,val language:String="de",val weatherSource:Boolean=false)
 internal val LocalTileExpansion=staticCompositionLocalOf<TileExpansion?>{null}
 
 internal fun colorToHex(c:Color):String {
@@ -47,7 +47,7 @@ internal fun DashboardTile(s:Settings,module:Module,onSave:(Settings)->Boolean,s
     }
     val expansion=TileExpansion(module !in s.collapsedModules,{expanded->
         onSave(s.copy(collapsedModules=if(expanded)s.collapsedModules-module else s.collapsedModules+module))
-    },summary,s.language)
+    },summary,s.language,summary!=null&&module in setOf(Module.WEATHER,Module.COMMUTE))
     MaterialTheme(colorScheme=colorScheme){
         CompositionLocalProvider(LocalTileExpansion provides expansion){content()}
     }
@@ -74,7 +74,10 @@ internal fun NotesDashboard(s:Settings,onChange:(Settings)->Boolean){
             TextButton(enabled=s.notes.size<MAX_NOTES,onClick={edit=Note(UUID.randomUUID().toString(),"")}){Text(s.tr("+ Notiz","+ Note"))}
         }
         ListSearchField(s,query){query=it;state.requestScrollToItem(0)}
-        if(filtered.isEmpty())Text(if(query.isBlank())s.tr("Noch keine Notizen.","No notes yet.") else s.tr("Keine Treffer.","No matches."))
+        if(filtered.isEmpty()){
+            Text(if(query.isBlank())s.tr("Noch keine Notizen.","No notes yet.") else s.tr("Keine Treffer.","No matches."))
+            if(query.isNotBlank())TextButton(enabled=s.notes.size<MAX_NOTES,onClick={edit=Note(UUID.randomUUID().toString(),query.trim().take(MAX_NOTE_LENGTH))}){Text(s.tr("+ Gesuchte Notiz anlegen","+ Add searched note"))}
+        }
         else LazyColumn(Modifier.fillMaxWidth().heightIn(max=400.dp).nestedScroll(ShoppingScrollBoundary),state=state,
             verticalArrangement=Arrangement.spacedBy(4.dp)){
             items(filtered,key={it.id}){note->
@@ -102,7 +105,7 @@ internal fun NotesDashboard(s:Settings,onChange:(Settings)->Boolean){
             confirmButton={TextButton(enabled=body.isNotBlank(),onClick={
                 val updated=original.copy(text=body.trim())
                 val list=if(exists)s.notes.map{if(it.id==original.id)updated else it} else s.notes+updated
-                if(list.size<=MAX_NOTES&&onChange(s.copy(notes=list)))edit=null
+                if(list.size<=MAX_NOTES&&onChange(s.copy(notes=list))){edit=null;if(!exists)query=""}
             }){Text(s.tr("Speichern","Save"))}},
             dismissButton={TextButton(onClick={edit=null}){Text(s.tr("Abbrechen","Cancel"))}})
     }

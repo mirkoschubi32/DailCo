@@ -123,6 +123,7 @@ private fun DailCo(store:SettingsStore,repo:DataRepository,mailStore:MailAccount
     var pendingListImport by remember { mutableStateOf<ListImport?>(null) }
     var backupKindName by rememberSaveable { mutableStateOf(BackupKind.ALL.name) }
     var backupFormatName by rememberSaveable { mutableStateOf(BackupFormat.JSON.name) }
+    var todoQuery by rememberSaveable{mutableStateOf("")}
     var todoDialog by remember { mutableStateOf<Todo?>(null) }
     val snackbar=remember { SnackbarHostState() }
     var refresh by remember { mutableIntStateOf(0) }
@@ -131,6 +132,7 @@ private fun DailCo(store:SettingsStore,repo:DataRepository,mailStore:MailAccount
     val initialAccounts=remember { runCatching { mailStore.read() } }
     var accounts by remember { mutableStateOf(initialAccounts.getOrDefault(emptyList())) }
     val mailStoreFailed=initialAccounts.isFailure
+    var selectedArticle by remember { mutableStateOf<Article?>(null) }
     var selectedMail by remember { mutableStateOf<Pair<MailAccount,MailHeader>?>(null) }
     var now by remember { mutableStateOf(ZonedDateTime.now()) }
     LaunchedEffect(foreground,resumeCount) {
@@ -267,6 +269,8 @@ private fun DailCo(store:SettingsStore,repo:DataRepository,mailStore:MailAccount
     val calendarActive=enabled(Module.CALENDAR)
     val mailActive=enabled(Module.MAIL)
     var mail by remember(accounts) { mutableStateOf(Load<List<InboxResult>>()) }
+    var mailMutation by remember{mutableStateOf(false)}
+    var mailMutationError by remember{mutableStateOf<String?>(null)}
     LaunchedEffect(s.location,weatherActive,refresh,foreground,s.intervals.weather) {
         val loc=s.location
         if(!foreground||!weatherActive||loc==null) return@LaunchedEffect
@@ -332,8 +336,8 @@ private fun DailCo(store:SettingsStore,repo:DataRepository,mailStore:MailAccount
             events=Load(CalendarResult((regular.first+feeds.flatMap{it.first}).distinct().sortedBy{it.start},feeds.map{it.second},regular.second))
         } while(waitForRefresh(s.intervals.calendar))
     }
-    LaunchedEffect(accounts,mailActive,refresh,foreground,s.intervals.mail) {
-        if(!foreground||!mailActive||accounts.isEmpty()||mailStoreFailed)return@LaunchedEffect
+    LaunchedEffect(accounts,mailActive,refresh,foreground,s.intervals.mail,mailMutation) {
+        if(!foreground||!mailActive||accounts.isEmpty()||mailStoreFailed||mailMutation)return@LaunchedEffect
         do {
             mail=mail.copy(running=true,error=null)
             val previous=mail.data.orEmpty().associateBy{it.accountId}
@@ -418,7 +422,7 @@ private fun DailCo(store:SettingsStore,repo:DataRepository,mailStore:MailAccount
                         for(config in s.dashboardModules.filter{it.enabled}) key(config.module) {
                             val summary=when(config.module){
                                 Module.WEATHER -> (if(weatherPage==1&&s.secondLocation!=null)weather2 else weather).data?.let{data->
-                                    "${symbol(data.data.code)} ${number(data.data.now)} °C · "+weatherDescription(data.data.code,s)+if(data.offline)" · "+s.tr("offline","offline") else ""
+                                    "${symbol(data.data.code,data.data.isDayAt(data.data.observedAt ?: now.withZoneSameInstant(data.data.zone).toLocalDateTime()))} ${number(data.data.now)} °C · "+weatherDescription(data.data.code,s)+if(data.offline)" · "+s.tr("offline","offline") else ""
                                 }
                                 Module.COMMUTE -> weather.data?.data?.let{w->
                                     val date=w.localDate(now.toInstant()).plusDays(commuteOffset.toLong())
@@ -439,7 +443,7 @@ private fun DailCo(store:SettingsStore,repo:DataRepository,mailStore:MailAccount
                                 Module.NOTES -> "${s.notes.size} "+s.tr("Notizen","notes")
                             }
                             DashboardTile(s,config.module,{save(it)},summary=summary) { when(config.module) {
-                            Module.WEATHER -> Panel(s.moduleName(Module.WEATHER),info=s.tr("Wetterdaten: Open-Meteo. Regen: höchster Stundenwert im jeweiligen Zeitraum, keine aufsummierte Wahrscheinlichkeit. Stundenwerte gelten für die vorausgehende Stunde. Zwei Orte können durch Wischen gewechselt werden. Details und Datenquellen in der Projektdokumentation.","Weather data: Open-Meteo. Rain: highest hourly probability in the period, not cumulative probability. Hourly values apply to the preceding hour. Swipe to switch between two locations. See the project documentation for details and data sources.")) {
+                            Module.WEATHER -> Panel(s.moduleName(Module.WEATHER),info=s.tr("Wetterdaten: Open-Meteo (CC BY 4.0); von DailCo aufbereitet. Regen: höchster Stundenwert im jeweiligen Zeitraum, keine aufsummierte Wahrscheinlichkeit. Stundenwerte gelten für die vorausgehende Stunde. Zwei Orte können durch Wischen gewechselt werden. Details und Datenquellen in der Projektdokumentation.","Weather data: Open-Meteo (CC BY 4.0); processed by DailCo. Rain: highest hourly probability in the period, not cumulative probability. Hourly values apply to the preceding hour. Swipe to switch between two locations. See the project documentation for details and data sources.")) {
                                 val onWeekly:(Boolean)->Unit={save(settings.copy(showWeeklyForecast=it))}
                                 val onHourly:(Boolean)->Unit={save(settings.copy(showHourlyForecast=it))}
                                 val onSettings:()->Unit={openSettings(SettingsSection.WEATHER)}
@@ -483,7 +487,7 @@ private fun DailCo(store:SettingsStore,repo:DataRepository,mailStore:MailAccount
                                                 Text(s.commuteMode.icon,fontSize=24.sp);Spacer(Modifier.width(10.dp))
                                                 Column(Modifier.weight(1f)) {
                                                     Text("$label · $time–$end",fontWeight=FontWeight.SemiBold)
-                                                    Text("${symbol(ride.code)} ${number(hour?.temp ?: Double.NaN)} °C · ${number(hour?.wind ?: Double.NaN)} km/h")
+                                                    Text("${symbol(ride.code,w.isDayAt(ride.start))} ${number(hour?.temp ?: Double.NaN)} °C · ${number(hour?.wind ?: Double.NaN)} km/h")
                                                     Text(s.tr("Regen ","Rain ")+risk(ride.maxRain),
                                                         color=if(ride.maxRain>=50)MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
                                                     if(!ride.complete) Text(s.tr("Vorhersage für Fahrtzeitraum unvollständig","Incomplete forecast for ride"),style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.error)
@@ -546,11 +550,13 @@ private fun DailCo(store:SettingsStore,repo:DataRepository,mailStore:MailAccount
                                     TextButton(enabled=s.todos.size<200,onClick={todoDialog=Todo(java.util.UUID.randomUUID().toString(),"")}) { Text("+ "+s.tr("Aufgabe","Task")) }
                                 }
                                 if(s.todos.isEmpty()) Text(s.tr("Noch keine Aufgaben.","No tasks yet."),color=MaterialTheme.colorScheme.onSurfaceVariant)
-                                var query by rememberSaveable{mutableStateOf("")}
                                 val listState=rememberLazyListState()
-                                ListSearchField(s,query){query=it;listState.requestScrollToItem(0)}
-                                val sorted=s.todos.filter{noteMatches(it.title,query)}.sortedBy{it.completed}
-                                if(query.isNotBlank()&&sorted.isEmpty())Text(s.tr("Keine Treffer.","No matches."))
+                                ListSearchField(s,todoQuery){todoQuery=it;listState.requestScrollToItem(0)}
+                                val sorted=s.todos.filter{noteMatches(it.title,todoQuery)}.sortedBy{it.completed}
+                                if(todoQuery.isNotBlank()&&sorted.isEmpty()){
+                                    Text(s.tr("Keine Treffer.","No matches."))
+                                    TextButton(enabled=s.todos.size<200,onClick={todoDialog=Todo(java.util.UUID.randomUUID().toString(),todoQuery.trim().take(200))}){Text(s.tr("+ Gesuchte Aufgabe anlegen","+ Add searched task"))}
+                                }
                                 if(sorted.isNotEmpty())LazyColumn(Modifier.fillMaxWidth().heightIn(max=360.dp).nestedScroll(ShoppingScrollBoundary),state=listState) {
                                     items(sorted,key={it.id}) { todo ->
                                         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
@@ -572,13 +578,29 @@ private fun DailCo(store:SettingsStore,repo:DataRepository,mailStore:MailAccount
                             }
                             Module.NOTES -> NotesDashboard(s){save(it)}
                             Module.SHOPPING -> ShoppingDashboard(s){save(it)}
-                            Module.MAIL -> Panel(s.moduleName(Module.MAIL),info=s.tr("Nur lesender Zugriff per IMAP/TLS, keine Änderungen am Server. Die Nachrichtenliste scrollt unabhängig vom Dashboard. Die Höhe ist unter Einstellungen → E-Mail einstellbar. Zugangsdaten und Datenschutz sind in der Projektdokumentation beschrieben.","Read-only IMAP/TLS access, no changes to the server. Messages scroll independently from the dashboard. Height can be set under Settings → Email. See the project documentation for credentials and privacy.")) {
-                                MailDashboard(s,accounts,mailStoreFailed,mail.data.orEmpty(),mail.running,
-                                    onSettings={openSettings(SettingsSection.MAIL)},onOpen={a,h->selectedMail=a to h})
+                            Module.MAIL -> Panel(s.moduleName(Module.MAIL),info=s.tr("IMAP/TLS: Öffnen einer Nachricht ändert den Lesestatus nicht. Nur das Symbol setzt ausdrücklich gelesen oder ungelesen auf dem Server. Kein Löschen, Verschieben oder Versenden. Die Nachrichtenliste scrollt unabhängig vom Dashboard. Die Höhe ist unter Einstellungen → E-Mail einstellbar. Zugangsdaten und Datenschutz sind in der Projektdokumentation beschrieben.","IMAP/TLS: opening a message does not change read status. Only the status icon explicitly marks it read or unread on the server. No deleting, moving or sending. Messages scroll independently from the dashboard. Height can be set under Settings → Email. See the project documentation for credentials and privacy.")) {
+                                MailDashboard(s,accounts,mailStoreFailed,mail.data.orEmpty(),mail.running||mailMutation,
+                                    onSettings={openSettings(SettingsSection.MAIL)},onOpen={a,h->selectedMail=a to h},
+                                    toggleBusy=mailMutation||mail.running,mutationError=mailMutationError,
+                                    onToggle={a,h->
+                                        if(!mailMutation&&!mail.running){
+                                            mailMutation=true;mailMutationError=null
+                                            scope.launch {
+                                                try{
+                                                    val result=withContext(Dispatchers.IO){mailRepo.setRead(a,h,h.unread)}
+                                                    mail=mail.copy(data=mail.data.orEmpty().map{row->
+                                                        if(row.accountId==a.id)row.copy(inbox=row.inbox?.let{applyMailStatus(it,result)}) else row
+                                                    })
+                                                }catch(e:CancellationException){throw e}
+                                                catch(_:Exception){mailMutationError=settings.tr("Lesestatus nicht bestätigt. Bitte Serverstatus nach Aktualisierung prüfen.","Read status was not confirmed. Please check the server status after refresh.")}
+                                                finally{mailMutation=false}
+                                            }
+                                        }
+                                    })
                             }
                             Module.NEWS -> {
                                 val rows=news.data?.data?.articles.orEmpty()
-                                if(Module.NEWS in s.collapsedModules||!s.hideEmpty||rows.isNotEmpty()||news.data==null||s.feeds.isEmpty()||news.data?.offline==true) Panel(s.moduleName(Module.NEWS),info=s.tr("RSS-/Atom-Nachrichten lassen sich nach Anbieter oder Datum sortieren und separat scrollen. Unter Einstellungen → Nachrichten lassen sich Höhe und Quellen konfigurieren sowie Quellen als JSON oder CSV sichern und importieren.","RSS/Atom news can be grouped by provider or sorted by date and scrolls independently. Configure height and sources or import/export sources as JSON or CSV under Settings → News.")){
+                                if(Module.NEWS in s.collapsedModules||!s.hideEmpty||rows.isNotEmpty()||news.data==null||s.feeds.isEmpty()||news.data?.offline==true) Panel(s.moduleName(Module.NEWS),info=s.tr("RSS-/Atom-Nachrichten lassen sich nach Anbieter oder Datum sortieren und separat scrollen. Beim Öffnen wird ein Textlesemodus von der Website versucht; der Browserlink bleibt immer verfügbar. Unter Einstellungen → Nachrichten lassen sich Höhe und Quellen konfigurieren sowie Quellen als JSON oder CSV sichern und importieren.","RSS/Atom news can be grouped by provider or sorted by date and scrolls independently. Opening an article attempts a text-only reader from the site; the browser link is always available. Configure height and sources or import/export sources as JSON or CSV under Settings → News.")){
                                     if(s.feeds.isEmpty()) EmptyAction(s.tr("Füge deine RSS- oder Atom-Quellen hinzu.","Add your RSS or Atom feeds."),s.tr("Feeds hinzufügen","Add feeds")){openSettings(SettingsSection.NEWS)}
                                     else {
                                         Status(news,s)
@@ -586,10 +608,7 @@ private fun DailCo(store:SettingsStore,repo:DataRepository,mailStore:MailAccount
                                             if(data.data.failedFeeds>0) Text(s.tr("Nicht alle Quellen aktuell: ","Not all sources current: ")+data.data.failedFeeds+"/"+data.data.totalFeeds,color=MaterialTheme.colorScheme.error)
                                             if(rows.isEmpty())Text(s.tr("Keine passenden Beiträge.","No matching articles."))
                                             if(rows.isNotEmpty())ChoiceRow(listOf("provider" to s.tr("Anbieter","Provider"),"newest" to s.tr("Neueste","Newest")),if(s.newsNewestFirst)"newest" else "provider"){save(settings.copy(newsNewestFirst=it=="newest"))}
-                                            if(rows.isNotEmpty())NewsList(s,rows){a->
-                                                try{context.startActivity(Intent(Intent.ACTION_VIEW,Uri.parse(a.link)))}
-                                                catch(_:Exception){notice=s.tr("Kein Browser verfügbar.","No browser available.")}
-                                            }
+                                            if(rows.isNotEmpty())NewsList(s,rows){a->selectedArticle=a}
                                             DataStamp(data,s,"RSS / Atom")
                                         }
                                     }
@@ -602,13 +621,14 @@ private fun DailCo(store:SettingsStore,repo:DataRepository,mailStore:MailAccount
                 SnackbarHost(snackbar)
             }
         }
+        selectedArticle?.let{article->NewsReader(s,article){selectedArticle=null}}
         selectedMail?.let{(account,header)->MailReader(s,account,header,mailRepo){selectedMail=null}}
         todoDialog?.let{todo->
             TodoEditor(todo,s,exists=s.todos.any{it.id==todo.id},onDismiss={todoDialog=null},
                 onConfirm={edited->
                     val existing=settings.todos.any{it.id==edited.id}
                     val items=if(existing)settings.todos.map{if(it.id==edited.id)edited else it} else settings.todos+edited
-                    if(items.size<=200 && save(settings.copy(todos=items)))todoDialog=null
+                    if(items.size<=200 && save(settings.copy(todos=items))){todoDialog=null;if(!existing)todoQuery=""}
                 },onDelete={if(deleteTodo(todo))todoDialog=null})
         }
         if(exportPasswordDialog)BackupPasswordDialog(s,true,{exportPasswordDialog=false}){password->
@@ -712,6 +732,7 @@ private fun DailCo(store:SettingsStore,repo:DataRepository,mailStore:MailAccount
                 if(expansion!=null)Switch(checked=expansion.expanded,onCheckedChange=expansion.onChange,modifier=Modifier.semantics{contentDescription=title})
             }
             if(expansion?.expanded!=false)content()
+            else expansion?.let{if(it.weatherSource)WeatherSource(it.language)}
         }
     }
 }
@@ -722,11 +743,12 @@ private fun DailCo(store:SettingsStore,repo:DataRepository,mailStore:MailAccount
 }
 @Composable private fun <T> DataStamp(data:Cached<T>,s:Settings,source:String){
     val stamp=Instant.ofEpochMilli(data.updated).atZone(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("dd.MM. HH:mm",s.locale()))
-    Text("$source · $stamp"+if(data.offline)" · "+s.tr("Zwischenspeicher / teilweise offline","Cached / partly offline") else "",style=MaterialTheme.typography.labelSmall,color=if(data.offline)MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
+    if(source=="Open-Meteo")WeatherSource(s.language)
+    Text((if(source=="Open-Meteo")stamp else "$source · $stamp")+if(data.offline)" · "+s.tr("Zwischenspeicher / teilweise offline","Cached / partly offline") else "",style=MaterialTheme.typography.labelSmall,color=if(data.offline)MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
 }
 private fun risk(i:Int)=if(i<0)"—" else "$i %"
 private fun number(v:Double)=if(v.isFinite())v.roundToInt().toString() else "—"
-private fun symbol(c:Int)=when(c){0->"☀";1,2->"⛅";3->"☁";45,48->"≋";in 51..67,in 80..82->"☔";in 71..77,85,86->"❄";in 95..99->"⛈";else->"·"}
+internal fun symbol(c:Int,isDay:Boolean=true)=when(c){0->if(isDay)"☀" else "🌙✨";1,2->if(isDay)"⛅" else "🌙☁";3->"☁";45,48->"≋";in 51..67,in 80..82->"☔";in 71..77,85,86->"❄";in 95..99->"⛈";else->"·"}
 private fun weatherDescription(c:Int,s:Settings)=when(c){0->s.tr("Sonnig","Clear");1,2->s.tr("Teils bewölkt","Partly cloudy");3->s.tr("Bewölkt","Overcast");45,48->s.tr("Nebel","Fog");in 51..67,in 80..82->s.tr("Regen","Rain");in 71..77,85,86->s.tr("Schnee","Snow");in 95..99->s.tr("Gewitter","Thunderstorm");else->s.tr("Wetter","Weather")}
 @Composable private fun EventLine(e:Event,s:Settings) {
     val date=eventDate(e)
@@ -943,6 +965,8 @@ private fun SettingsScreen(
                     }
                 }){Text(s.tr("Ort suchen","Search location"))}
                 Status(places,s)
+                ProjectLink(s.tr("Ortsdaten: GeoNames (CC BY 4.0)","Location data: GeoNames (CC BY 4.0)"),"https://www.geonames.org/",s.language)
+                ProjectLink("CC BY 4.0","https://creativecommons.org/licenses/by/4.0/",s.language)
                 places.data?.let { list ->
                     if(list.isEmpty())Text(s.tr("Kein Ort gefunden.","No locations found."))
                     list.forEach{loc->
@@ -1092,6 +1116,8 @@ private fun SettingsScreen(
                 HorizontalDivider()
                 AppLicenseInfo(s)
                 HorizontalDivider()
+                Text(s.tr("Projektkontakt","Project contact"),fontWeight=FontWeight.SemiBold)
+                Text(PROJECT_EMAIL)
                 Text(s.tr("Projekt auf GitHub","Project on GitHub"),fontWeight=FontWeight.SemiBold)
                 ProjectLink(s.tr("Quellcode und Repository","Source and repository"),PROJECT_URL,s.language)
                 ProjectLink(s.tr("Projektdokumentation","Project documentation"),projectDocumentation(s.language),s.language)
@@ -1100,6 +1126,8 @@ private fun SettingsScreen(
                 Text(s.tr("Solange das Repository privat ist, benötigen die Links eine entsprechende GitHub-Zugriffsberechtigung. Bitte keine persönlichen Daten oder Zugangsdaten in Fehlermeldungen veröffentlichen.","While the repository is private, these links require appropriate GitHub access. Do not publish personal information or credentials in issue reports."),style=MaterialTheme.typography.bodySmall)
                 HorizontalDivider()
                 Text(s.tr("Versionsänderungen","Changelog"),fontWeight=FontWeight.SemiBold)
+                Text("0.9.3",fontWeight=FontWeight.SemiBold)
+                Text(s.tr("Einkaufsmengen, Anlegen aus der Suche, Nacht-Wettersymbole, Nachrichten-Lesemodus, E-Mail-Lesestatus und Quellenangaben.","Shopping quantities, create from search, night weather icons, news reader, email read status and source attribution."))
                 Text("0.9.2",fontWeight=FontWeight.SemiBold)
                 Text(s.tr("Projektlizenz GPL v3, offline lesbarer Lizenztext und Dokumentation der Drittanbieterkomponenten.","GPL v3 project licence, offline licence text and documentation of third-party components."))
                 Text("0.9.1",fontWeight=FontWeight.SemiBold)
@@ -1257,18 +1285,18 @@ private fun WeatherCardContent(s:Settings,location:Location?,forecast:Load<Cache
         val today=w.localDate(now.toInstant())
         val d=w.dayOn(today)
         val remaining=w.remainingRain(now.toInstant())
-        Text("${symbol(w.code)}  ${number(w.now)} °C",style=MaterialTheme.typography.displaySmall,fontWeight=FontWeight.SemiBold)
+        Text("${symbol(w.code,w.isDayAt(w.observedAt ?: now.withZoneSameInstant(w.zone).toLocalDateTime()))}  ${number(w.now)} °C",style=MaterialTheme.typography.displaySmall,fontWeight=FontWeight.SemiBold)
         Text(weatherDescription(w.code,s)+(if(d!=null)" · ${number(d.low)} – ${number(d.high)} °C" else ""))
         Text(s.tr("Regen","Rain")+" "+risk(remaining.maxRain)+if(!remaining.complete)s.tr(" (unvollständig)"," (incomplete)") else "")
         Text(s.tr("Wind","Wind")+" ${number(w.wind)} km/h")
         HorizontalDivider()
         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(12.dp)){
             Column(Modifier.weight(1f)){
-                Text("↗ "+s.tr("Sonnenaufgang","Sunrise"),style=MaterialTheme.typography.labelMedium)
+                Text("🌅 "+s.tr("Sonnenaufgang","Sunrise"),style=MaterialTheme.typography.labelMedium)
                 Text(d?.sunrise?.format(DateTimeFormatter.ofPattern("HH:mm")) ?: "—",style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold)
             }
             Column(Modifier.weight(1f)){
-                Text("↘ "+s.tr("Sonnenuntergang","Sunset"),style=MaterialTheme.typography.labelMedium)
+                Text("🌇 "+s.tr("Sonnenuntergang","Sunset"),style=MaterialTheme.typography.labelMedium)
                 Text(d?.sunset?.format(DateTimeFormatter.ofPattern("HH:mm")) ?: "—",style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold)
             }
         }
@@ -1285,7 +1313,7 @@ private fun WeatherCardContent(s:Settings,location:Location?,forecast:Load<Cache
                 items(hours){hour->
                     Column(Modifier.width(75.dp).padding(vertical=4.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(3.dp)){
                         Text(hour.time.format(DateTimeFormatter.ofPattern("EE HH:mm",s.locale())),style=MaterialTheme.typography.labelMedium,fontWeight=FontWeight.Bold)
-                        Text(symbol(hour.code),fontSize=22.sp)
+                        Text(symbol(hour.code,w.isDayAt(hour.time)),fontSize=22.sp)
                         Text("${number(hour.temp)} °C",style=MaterialTheme.typography.bodyMedium)
                         Text("☔ "+risk(hour.rain),style=MaterialTheme.typography.labelSmall)
                         Text("${number(hour.wind)} km/h",style=MaterialTheme.typography.labelSmall)
@@ -1352,7 +1380,7 @@ private fun NewsList(s:Settings,rows:List<Article>,onOpen:(Article)->Unit) {
                             Text((if(s.newsNewestFirst)article.source+" · " else "")+date,style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
                             Text(article.title,fontWeight=FontWeight.Medium)
                             if(article.link.isNotBlank())TextButton(onClick={onOpen(article)}){
-                                Text(s.tr("Artikel öffnen","Open article")+" ↗")
+                                Text(s.tr("Artikel lesen","Read article"))
                             }
                         }
                     }

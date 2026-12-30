@@ -22,13 +22,13 @@ internal fun exportCsv(s:Settings,kind:BackupKind):String {
     require(kind!=BackupKind.ALL)
     val german=s.language=="de"
     val header=when(kind) {
-        BackupKind.SHOPPING -> if(german)listOf("Artikel","Kategorie","Priorität") else listOf("Item","Category","Priority")
+        BackupKind.SHOPPING -> if(german)listOf("Artikel","Kategorie","Priorität","Menge") else listOf("Item","Category","Priority","Quantity")
         BackupKind.TODO -> if(german)listOf("Aufgabe","Erledigt") else listOf("Task","Completed")
         BackupKind.NEWS -> if(german)listOf("Name","URL","Suchbegriffe","Ausschließen","Artikelanzahl") else listOf("Name","URL","Keywords","Exclude","Article limit")
         else -> error("CSV nur für Listen / CSV for lists only")
     }
     val rows=when(kind) {
-        BackupKind.SHOPPING -> s.shopping.map{listOf(csvProtect(it.title),csvProtect(it.category),csvFlag(it.prioritized,german))}
+        BackupKind.SHOPPING -> s.shopping.map{listOf(csvProtect(it.title),csvProtect(it.category),csvFlag(it.prioritized,german),csvProtect(it.quantity))}
         BackupKind.TODO -> s.todos.map{listOf(csvProtect(it.title),csvFlag(it.completed,german))}
         BackupKind.NEWS -> s.feeds.map{listOf(csvProtect(it.name),csvProtect(it.url),csvProtect(it.keywords),csvProtect(it.exclude),it.limit.toString())}
         else -> emptyList()
@@ -93,6 +93,7 @@ internal fun parseCsv(raw:String,delimiter:Char,maxRows:Int=MAX_SHOPPING_ITEMS+1
 private fun csvHeader(value:String)=when(value.trim().lowercase(Locale.ROOT)){
     "artikel","item","title" -> "item"
     "kategorie","category" -> "category"
+    "menge","anzahl","quantity" -> "quantity"
     "priorität","prioritaet","priorisiert","priority","prioritized" -> "priority"
     "aufgabe","task","todo","to-do" -> "task"
     "erledigt","completed","done" -> "completed"
@@ -122,13 +123,15 @@ internal fun decodeCsv(raw:String,kind:BackupKind,current:Settings):ListImport {
     // only with that separator. This preserves the real parse error if invalid.
     val headerLine=raw.removePrefix("\uFEFF").lineSequence().firstOrNull{it.isNotBlank()}.orEmpty()
     val separators=listOf(';',',','\t')
+    val accepted=if(kind==BackupKind.SHOPPING)listOf(expected,expected+"quantity") else listOf(expected)
+    val maxColumns=accepted.maxOf{it.size}
     val delimiter=separators.firstOrNull{d->
         runCatching{
-            val row=parseCsv(headerLine,d,1,expected.size).single()
-            row.size==expected.size&&row.map(::csvHeader).toSet()==expected
+            val row=parseCsv(headerLine,d,1,maxColumns).single()
+            row.size==row.toSet().size && accepted.any{it.size==row.size&&row.map(::csvHeader).toSet()==it}
         }.getOrDefault(false)
     } ?: throw IllegalArgumentException("Falsche CSV-Kopfzeile / Incorrect CSV header")
-    val rows=parseCsv(raw,delimiter,limit+1,expected.size)
+    val rows=parseCsv(raw,delimiter,limit+1,maxColumns)
     val header=rows.first().map(::csvHeader)
     fun field(row:List<String>,key:String)=row[header.indexOf(key)]
     fun title(row:List<String>,key:String):String {
@@ -155,7 +158,7 @@ internal fun decodeCsv(raw:String,kind:BackupKind,current:Settings):ListImport {
             require(categories.size<MAX_SHOPPING_CATEGORIES&&validCategory(it,categories)){"Ungültige oder zu viele Kategorien / Invalid or too many categories"}
             categories.add(it)
         }
-        ShoppingItem(UUID.randomUUID().toString(),title(row,"item"),csvBoolean(field(row,"priority")),category)
+        ShoppingItem(UUID.randomUUID().toString(),title(row,"item"),csvBoolean(field(row,"priority")),category,if("quantity" in header)checkedQuantity(csvUnprotect(field(row,"quantity"))) else "")
     }
     return ListImport(kind,items,categories,current.shoppingAlphabetical)
 }

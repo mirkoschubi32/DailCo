@@ -30,7 +30,7 @@ class Update091Test {
 
     @Test fun schemaTenRoundTripAndRedactedBackup(){
         val value=old.copy(allowedCommuteWeather=setOf(CommuteWeather.CLOUDY,CommuteWeather.RAIN),commuteMinTemp=12,newsListHeight=720,mailListHeight=180)
-        assertEquals(10,value.json().getInt("schema"))
+        assertEquals(11,value.json().getInt("schema"))
         assertEquals(value,Settings.decode(value.json().toString()))
         val withoutPrivateLinks=exportList(value,BackupKind.ALL)
         assertFalse(withoutPrivateLinks.contains(value.calendarSubscriptions.single().url))

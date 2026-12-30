@@ -6,7 +6,7 @@
 
 DailCo ist eine native Android-Anwendung, die häufig benötigte Informationen und Werkzeuge zur persönlichen Organisation in einem individuell konfigurierbaren Dashboard vereint. Ziel des Projekts ist es, den Alltag mit möglichst wenigen Bedienungsschritten übersichtlich zu gestalten und persönliche Daten nach Möglichkeit auf dem Gerät zu halten.
 
-**Aktuelle Entwicklungsversion:** 0.9.2 · **Android:** ab 8.0 (API 26) · **Sprachen:** Deutsch und Englisch
+**Aktuelle Entwicklungsversion:** 0.9.3 · **Android:** ab 8.0 (API 26) · **Sprachen:** Deutsch und Englisch
 
 ## Funktionsumfang
 
@@ -16,10 +16,10 @@ DailCo ist eine native Android-Anwendung, die häufig benötigte Informationen u
 | Pendlerwetter | Wetter und Niederschlagsinformationen für individuell eingestellte Abfahrtszeiten und Fahrtdauern; Smiley nach selbst gewählten Wetterarten und Mindesttemperatur. |
 | Kalender | Ausgewählte Android-Systemkalender und HTTPS-iCalendar-Abonnements in einer gemeinsamen Übersicht. |
 | To-do-Liste | Lokale Aufgaben, Erledigt-Status, Bearbeiten, Suche und Rückgängig-Funktion beim Löschen. |
-| Einkaufsliste | Kategorien, Prioritäten, Sortierung, Suche und einstellbare Listenhöhe. |
+| Einkaufsliste | Kategorien, Mengen, Prioritäten, Sortierung, Suche und einstellbare Listenhöhe. |
 | Notizen | Lokal gespeicherte, bearbeitbare Notizen mit Suche. |
-| E-Mail | Lesende Übersicht eingerichteter IMAP-Posteingänge, ungelesene Nachrichten soweit verfügbar und Textvorschau; einstellbare, separat scrollbare Listenhöhe. |
-| Nachrichten | Individuelle RSS-/Atom-Quellen mit Filtern, Sortierung, einstellbarer Listenhöhe und separatem CSV-/JSON-Import und -Export. |
+| E-Mail | Übersicht eingerichteter IMAP-Posteingänge, explizite Änderung des Gelesen-/Ungelesen-Status, ungelesene Nachrichten soweit verfügbar und Textvorschau; einstellbare, separat scrollbare Listenhöhe. |
+| Nachrichten | Individuelle RSS-/Atom-Quellen mit Textlesemodus und stets verfügbarem Browserlink, Filtern, Sortierung, einstellbarer Listenhöhe und separatem CSV-/JSON-Import und -Export. |
 | Bitcoin | Öffentliche Kurs- und Verlaufsdaten in EUR oder USD; keine Handelsfunktion. |
 | Dashboard | Kacheln individuell sortieren, aktivieren, deaktivieren und einklappen; Design und Farben anpassen. |
 | Datensicherung | Lokale JSON-Einstellungssicherungen, JSON-/CSV-Listenimport und -export sowie optionale passwortverschlüsselte Komplettsicherung. |
@@ -41,11 +41,14 @@ Externe Dienste erhalten die für ihre Abfragen benötigten Daten. Wetterabfrage
 ## Datenquellen
 
 - Wetter und Ortssuche: [Open-Meteo](https://open-meteo.com/) (Wetterdaten unter [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/); Darstellung und Auswertung für das Dashboard werden von DailCo aufbereitet).
+- Ortsdaten für die Ortssuche: [GeoNames](https://www.geonames.org/) ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)), über Open-Meteo.
 - Bitcoin-Kursinformationen: [Kraken](https://www.kraken.com/) – öffentliche Marktdaten.
 - Kalender: Android-Kalenderanbieter und individuell eingetragene HTTPS-iCalendar-Adressen.
 - Nachrichten und E-Mail: die vom Nutzer ausgewählten RSS-/Atom- und IMAP-Dienste.
 
 Für externe Dienste gelten die jeweiligen Nutzungsbedingungen, Datenschutzbestimmungen, Verfügbarkeit und Abfragelimits. Open-Meteos kostenlose gehostete API ist für nichtkommerzielle Nutzung vorgesehen. Die Datenlizenz und die Nutzungsbedingungen des gehosteten Dienstes sind zu unterscheiden. Siehe [Nutzungsbedingungen](https://open-meteo.com/en/terms) und [Lizenzinformationen](https://open-meteo.com/en/license).
+
+Projektkontakt: **dailco.project@mail.de**. Bitte keine Zugangsdaten oder persönlichen Sicherungen senden.
 
 ## Entwicklung und Installation
 

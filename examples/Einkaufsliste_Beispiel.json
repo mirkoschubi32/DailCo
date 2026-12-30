@@ -1,11 +1,29 @@
 {
   "format": "DailCo-shopping",
-  "schema": 1,
-  "categories": ["Lebensmittel trocken", "Gemüse/Obst"],
+  "schema": 2,
+  "categories": [
+    "Lebensmittel trocken",
+    "Gemüse/Obst"
+  ],
   "alphabetical": true,
   "items": [
-    {"title": "500 g Nudeln", "category": "Lebensmittel trocken", "prioritized": false},
-    {"title": "Äpfel", "category": "Gemüse/Obst", "prioritized": true},
-    {"title": "Spülmittel", "category": "", "prioritized": false}
+    {
+      "title": "Nudeln",
+      "category": "Lebensmittel trocken",
+      "prioritized": false,
+      "quantity": "500 g"
+    },
+    {
+      "title": "Äpfel",
+      "category": "Gemüse/Obst",
+      "prioritized": true,
+      "quantity": "1 kg"
+    },
+    {
+      "title": "Spülmittel",
+      "category": "",
+      "prioritized": false,
+      "quantity": ""
+    }
   ]
 }

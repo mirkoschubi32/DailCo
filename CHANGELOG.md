@@ -4,6 +4,16 @@
 
 This file records the development history of DailCo, consolidated from the original project README. Older entries describe the behaviour of those versions, not necessarily the current interface. Versions and features are not a statement that a public release is available.
 
+## 0.9.3
+
+- Optional shopping quantities shown before the edit icon; tap to edit the quantity. Backups preserve quantities; old CSV/JSON and settings migrate without changing existing titles.
+- Create shopping items, tasks and notes directly from an unsuccessful search.
+- Night symbols in current, hourly and commute weather using the selected location's sunrise/sunset; sunrise and sunset pictograms.
+- Text-only article dialog for compatible HTTPS pages with an always-available original browser link; unsupported or access-gated pages fall back to browser.
+- Explicit IMAP read/unread status icon. Reading a preview remains read-only. No sending, moving or deletion.
+- Compact collapsed shopping title; project contact and provider attribution links (Open-Meteo, GeoNames).
+- Settings schema 11, shopping JSON schema 2, version code 13; no new dependencies. Provider terms review remains open.
+
 ## 0.9.2
 
 - Selected GNU GPL version 3 only (GPL-3.0-only) for the original DailCo project.

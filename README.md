@@ -6,7 +6,7 @@
 
 DailCo is a native Android application that combines frequently used information and personal organisation tools in a single, customisable dashboard. It is designed to make everyday information accessible with minimal interaction, while keeping personal data on the device wherever possible.
 
-**Current development version:** 0.9.2 · **Android:** 8.0 (API 26) or later · **Languages:** English and German
+**Current development version:** 0.9.3 · **Android:** 8.0 (API 26) or later · **Languages:** English and German
 
 ## Features
 
@@ -16,10 +16,10 @@ DailCo is a native Android application that combines frequently used information
 | Commute weather | Weather and precipitation information for individually configured departure times and journey durations, with a smiley based on user-selected weather types and minimum temperature. |
 | Calendar | Selected Android system calendars and HTTPS iCalendar subscriptions, combined in a single overview. |
 | To-do list | Local tasks, completion status, editing, search and undo after deletion. |
-| Shopping list | Categories, priorities, sorting, search and adjustable list height. |
+| Shopping list | Categories, quantities, priorities, sorting, search and adjustable list height. |
 | Notes | Local, editable notes with search. |
-| Email | Read-only overview of configured IMAP inboxes, unread counts where available and plain-text message previews, adjustable scrollable list height. |
-| News | User-configured RSS/Atom feeds with filters, sorting, adjustable list height and separate CSV/JSON source import/export. |
+| Email | Overview of configured IMAP inboxes, explicit read/unread status updates, unread counts where available and plain-text message previews, adjustable scrollable list height. |
+| News | User-configured RSS/Atom feeds, a text-only article reader with a permanent browser link, and filters, sorting, adjustable list height and separate CSV/JSON source import/export. |
 | Bitcoin | Public market prices and historical chart data in EUR or USD; no trading. |
 | Dashboard | Reorder, enable, disable and collapse individual cards; customise the appearance and colours. |
 | Backups | Local JSON settings backups, JSON/CSV list import and export, plus optional password-encrypted complete backups. |
@@ -41,11 +41,14 @@ External services receive the data necessary for their requests. For example, we
 ## Data sources
 
 - Weather and place search: [Open-Meteo](https://open-meteo.com/) (weather data licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/); data are processed into dashboard forecasts).
+- Location data used for geocoding: [GeoNames](https://www.geonames.org/) ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)), via Open-Meteo.
 - Bitcoin market information: [Kraken](https://www.kraken.com/) public market data.
 - Calendars: Android Calendar Provider and user-configured HTTPS iCalendar URLs.
 - News and email: the RSS/Atom and IMAP services selected by the user.
 
 Third-party services have their own terms, privacy policies, availability and usage limits. Open-Meteo's hosted free API is intended for non-commercial use; weather data licensing and hosted API usage conditions are separate. See [Open-Meteo's terms](https://open-meteo.com/en/terms) and [licence information](https://open-meteo.com/en/license).
+
+Project contact: **dailco.project@mail.de**. Do not send credentials or personal backups.
 
 ## Development and installation
 

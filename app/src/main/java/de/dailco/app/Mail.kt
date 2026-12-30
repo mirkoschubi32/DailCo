@@ -102,6 +102,14 @@ data class MailHeader(
 enum class MailFailure { LOGIN, TLS, NETWORK, MESSAGE }
 data class Inbox(val accountId: String, val unread: Int?, val messages: List<MailHeader>, val updated: Long)
 data class InboxResult(val accountId: String, val inbox: Inbox? = null, val failure: MailFailure? = null)
+data class MailStatusUpdate(val uid:Long,val uidValidity:Long,val unread:Boolean,val unreadCount:Int?)
+internal fun sameMailIdentity(header:MailHeader,validity:Long,uid:Long):Boolean =
+    uid>0&&validity>0&&header.uid==uid&&header.uidValidity==validity
+internal fun applyMailStatus(inbox:Inbox,update:MailStatusUpdate):Inbox =
+    if(inbox.messages.none{sameMailIdentity(it,update.uidValidity,update.uid)})inbox
+    else inbox.copy(unread=update.unreadCount,messages=inbox.messages.map{
+        if(sameMailIdentity(it,update.uidValidity,update.uid))it.copy(unread=update.unread) else it
+    })
 data class MailText(val text: String, val truncated: Boolean = false, val unavailable: Boolean = false)
 
 internal fun mailFailure(e: Exception): MailFailure {
@@ -118,7 +126,7 @@ internal fun mailFailure(e: Exception): MailFailure {
 }
 
 class MailRepository {
-    private fun <T> withInbox(account: MailAccount, block: (IMAPFolder) -> T): T {
+    private fun <T> withInbox(account: MailAccount, mode:Int=Folder.READ_ONLY, block: (IMAPFolder) -> T): T {
         require(account.valid())
         val props = Properties().apply {
             setProperty("mail.store.protocol","imaps")
@@ -137,7 +145,7 @@ class MailRepository {
             store.connect(account.host,account.port,account.username,account.password)
             val folder = store.getFolder("INBOX") as IMAPFolder
             try {
-                folder.open(Folder.READ_ONLY)
+                folder.open(mode)
                 return block(folder)
             } finally { if(folder.isOpen) try { folder.close(false) } catch (_:Exception) {} }
         } finally { if(store.isConnected) try { store.close() } catch (_:Exception) {} }
@@ -161,6 +169,16 @@ class MailRepository {
         }
         InboxResult(account.id,inbox)
     } catch (e:Exception) { InboxResult(account.id,failure=mailFailure(e)) }
+
+    // Only the explicit status button uses a writable inbox. Never expunge.
+    fun setRead(account:MailAccount,header:MailHeader,read:Boolean):MailStatusUpdate = withInbox(account,Folder.READ_WRITE){folder->
+        if(!sameMailIdentity(header,folder.uidValidity,header.uid))throw javax.mail.MessageRemovedException()
+        val message=folder.getMessageByUID(header.uid) ?: throw javax.mail.MessageRemovedException()
+        if(!sameMailIdentity(header,folder.uidValidity,folder.getUID(message)))throw javax.mail.MessageRemovedException()
+        check(folder.mode==Folder.READ_WRITE&&folder.permanentFlags.contains(Flags.Flag.SEEN))
+        message.setFlag(Flags.Flag.SEEN,read)
+        MailStatusUpdate(header.uid,header.uidValidity,!message.isSet(Flags.Flag.SEEN),folder.unreadMessageCount.takeIf{it>=0})
+    }
 
     fun message(account: MailAccount, header: MailHeader): MailText = withInbox(account) { folder ->
         if(folder.uidValidity != header.uidValidity) throw javax.mail.MessageRemovedException()

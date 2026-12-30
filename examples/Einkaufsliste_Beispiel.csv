@@ -1,4 +1,4 @@
-﻿"Artikel";"Kategorie";"Priorität"
-"Äpfel";"Gemüse/Obst";"Ja"
-"500 g Nudeln";"Lebensmittel trocken";"Nein"
-"Spülmittel";"";"Nein"
+﻿"Artikel";"Kategorie";"Priorität";"Menge"
+"Nudeln";"Lebensmittel trocken";"Nein";"500 g"
+"Äpfel";"Gemüse/Obst";"Ja";"1 kg"
+"Spülmittel";"";"Nein";""
