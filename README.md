@@ -2,21 +2,21 @@
 
 **Your everyday overview – in one Android dashboard.**
 
-[Deutsch](README.de.md) · [Changelog](CHANGELOG.md) · [Build guide](BUILDING.md) · [Privacy](PRIVACY.md)
+[Deutsch](README.de.md) · [Changelog](CHANGELOG.md) · [Build guide](BUILDING.md) · [Privacy](PRIVACY.md) · [AI-assisted development](#ai-assisted-development-with-chatgpt)
 
 DailCo is a native Android application that combines frequently used information and personal organisation tools in a single, customisable dashboard. It is designed to make everyday information accessible with minimal interaction, while keeping personal data on the device wherever possible.
 
-**Current development version:** 0.9.3 · **Android:** 8.0 (API 26) or later · **Languages:** English and German
+**Current development version:** 0.9.4 · **Android:** 8.0 (API 26) or later · **Languages:** English and German
 
 ## Features
 
 | Module | What it offers |
 | --- | --- |
-| Weather | Current conditions, sunrise and sunset, a 36-hour forecast and a seven-day overview; optional second location. |
+| Weather | Current conditions, sunrise and sunset, a 36-hour forecast and a seven-day overview; optional second location; each location can be removed separately. |
 | Commute weather | Weather and precipitation information for individually configured departure times and journey durations, with a smiley based on user-selected weather types and minimum temperature. |
 | Calendar | Selected Android system calendars and HTTPS iCalendar subscriptions, combined in a single overview. |
 | To-do list | Local tasks, completion status, editing, search and undo after deletion. |
-| Shopping list | Categories, quantities, priorities, sorting, search and adjustable list height. |
+| Shopping list | Categories, quantities, priorities, optional marking of new items on creation (enabled by default), sorting, search and adjustable list height. |
 | Notes | Local, editable notes with search. |
 | Email | Overview of configured IMAP inboxes, explicit read/unread status updates, unread counts where available and plain-text message previews, adjustable scrollable list height. |
 | News | User-configured RSS/Atom feeds, a text-only article reader with a permanent browser link, and filters, sorting, adjustable list height and separate CSV/JSON source import/export. |
@@ -34,19 +34,33 @@ DailCo is a native Android application that combines frequently used information
 
 ## Privacy by design
 
-DailCo does not require a DailCo account or a Google account. The current implementation does not include advertising or analytics integrations. Tasks, notes, settings and supported cached data are stored on the device. Network requests are made directly to the configured providers, without a DailCo intermediary server.
+DailCo aims to make everyday life easier without unnecessary collection of personal information. No DailCo or Google account, no integrated advertising or analytics and no DailCo server are required. You choose the modules and sources to use.
 
-External services receive the data necessary for their requests. For example, weather requests include the selected coordinates, and mail requests authenticate directly with the configured server. Private calendar links may contain access tokens. See the [technical privacy information](PRIVACY.md) for storage details, backup contents, permissions and limitations.
+| When you use | Data sent directly to the respective service |
+| --- | --- |
+| Weather and place search | Search terms or selected coordinates and forecast parameters (no GPS permission) to Open-Meteo |
+| Bitcoin | Public market pair and candle resolution to Kraken |
+| Internet calendars | Configured subscription URL, potentially containing a secret token, to its provider |
+| News | RSS/Atom URL and the article URL when tapped |
+| Email | IMAP login and requests to the configured email service |
+
+Providers also receive IP addresses and other connection metadata. DailCo does not upload tasks, notes, shopping lists or system calendars to its own server. Disable online modules you do not need.
+
+**How your data is protected:** Android isolates app storage. From 0.9.4, DailCo additionally encrypts settings (including lists, notes and private calendar/RSS URLs), IMAP accounts and cached online responses using AES-256-GCM. Android Keystore manages the keys; daily use requires no separate password. Data is readable while in use. Ordinary JSON and CSV exports are unencrypted; the optional encrypted full backup uses a password you choose.
+
+Visit **Settings → About → Privacy** to clear cached online data when troubleshooting stale data, reclaiming storage or removing old content without deleting your settings or lists. Active sources reload afterwards and occupy storage again; clearing regularly is unnecessary. The [detailed privacy information](PRIVACY.md) also explains the limits of encryption.
 
 ## Data sources
 
 - Weather and place search: [Open-Meteo](https://open-meteo.com/) (weather data licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/); data are processed into dashboard forecasts).
 - Location data used for geocoding: [GeoNames](https://www.geonames.org/) ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)), via Open-Meteo.
-- Bitcoin market information: [Kraken](https://www.kraken.com/) public market data.
+- Bitcoin market information: [Kraken](https://www.kraken.com/) public market data (“Market Data: Kraken”).
 - Calendars: Android Calendar Provider and user-configured HTTPS iCalendar URLs.
 - News and email: the RSS/Atom and IMAP services selected by the user.
 
 Third-party services have their own terms, privacy policies, availability and usage limits. Open-Meteo's hosted free API is intended for non-commercial use; weather data licensing and hosted API usage conditions are separate. See [Open-Meteo's terms](https://open-meteo.com/en/terms) and [licence information](https://open-meteo.com/en/license).
+
+DailCo keeps a local 10% safety margin: at most 540 units per minute, 4,500 per hour and 9,000 over 24 hours. A forecast reserves two units conservatively and a location search one; settings show only the number of attempted HTTP requests. Weighted units are used internally for limiting; usage statistics are not transmitted to third parties. Rolling windows expire automatically and survive restarts. HTTP 429/503 responses trigger a pause. Server-side accounting may differ; the provider also applies limits by IP and application. Local counters cannot coordinate all installations. The interpretation of shared IP/application limits should be clarified with the provider. The Kraken display follows the provider's confirmation for the described project; no raw market-data feed or download is provided.
 
 Project contact: **dailco.project@mail.de**. Do not send credentials or personal backups.
 
@@ -54,16 +68,22 @@ Project contact: **dailco.project@mail.de**. Do not send credentials or personal
 
 DailCo is written in Kotlin using Jetpack Compose and Gradle. See [BUILDING.md](BUILDING.md) for Android Studio and command-line instructions, local testing and APK signing considerations.
 
-The project is in pre-1.0 development. Public APK releases and inclusion in F-Droid are planned, but are not claimed to be available yet. The current version has limitations, including no scheduled background refresh, no full email client, and incomplete support for some advanced iCalendar recurrence rules.
+The project is continuously developed. See the build guide for APK creation and F-Droid considerations. The current version has limitations, including no scheduled background refresh, no full email client, and incomplete support for some advanced iCalendar recurrence rules.
 
-## Feedback and project credits
+## AI-assisted development with ChatGPT
 
-DailCo is developed as an independent software project. Its concept development, programming, design and technical documentation are supported by ChatGPT (OpenAI).
+DailCo is an independent project developed collaboratively with [ChatGPT (OpenAI)](https://chatgpt.com/). The developer provides ideas, requirements, practical feedback and the desired functionality. ChatGPT assists with design, Kotlin/Jetpack Compose implementation, refactoring, debugging, test cases, technical documentation and preparing version updates.
 
-When the project is publicly available, non-sensitive bug reports and feature requests can be submitted via the repository's Issues area. Please remove personal information, passwords, private calendar links and access tokens from any attached logs or images.
+**Workflow:** discuss requirements and alternatives, prepare source changes, build in Android Studio, run unit tests and evaluate functionality on an emulator and real device. Findings inform subsequent versions. The developer remains responsible for reviewing changes and deciding on releases; AI-generated code can contain errors and must be tested.
+
+ChatGPT is a development tool, **not part of the running Android app**. DailCo requires no OpenAI account or API key and does not itself send user data to ChatGPT. No partnership or endorsement by OpenAI is implied. The project licence covers the original project code.
+
+## Feedback
+
+Non-sensitive bug reports and feature requests can be submitted via the repository's Issues area. Please remove personal information, passwords, private calendar links and access tokens from any attached logs or images.
 
 ## Licence
 
 DailCo's original project code and project-authored resources and documentation are licensed under the **GNU General Public License, version 3 only** (SPDX: `GPL-3.0-only`). See [LICENSE](LICENSE) for the complete terms. The software is provided without warranty as set out in that licence.
 
-Third-party components, including the Gradle wrapper, and external data are governed by their respective licences and notices; they are not relicensed by this declaration. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for the preliminary direct-dependency inventory and release checks. The review of resolved transitives, packaged notices, corresponding source availability and external provider terms is still pending. Repository visibility and public APK distribution are separate decisions.
+Third-party components, including the Gradle wrapper, and external data are governed by their respective licences and notices; they are not relicensed by this declaration. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for the preliminary direct-dependency inventory and release checks. Recheck the actual dependencies, packaged notices, corresponding source availability and provider terms for each release.

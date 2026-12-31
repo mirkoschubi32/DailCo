@@ -1,6 +1,7 @@
 package de.dailco.app
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -19,6 +20,7 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -26,7 +28,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import java.util.UUID
 import kotlinx.coroutines.delay
 
 // Consume only the unused vertical delta and velocity at the inner list's edges.
@@ -73,7 +74,7 @@ internal fun ShoppingDashboard(s:Settings,onChange:(Settings)->Boolean) {
                     },label={Text("A–Z")})
                     TextButton(enabled=s.shopping.size<MAX_SHOPPING_ITEMS,onClick={
                         val cat=lastCategory.takeIf{it in s.shoppingCategories}.orEmpty()
-                        quantityFocus=false;edit=ShoppingItem(UUID.randomUUID().toString(),"",category=cat)
+                        quantityFocus=false;edit=s.newShoppingItem(category=cat)
                     }){Text(s.tr("+ Artikel","+ Item"))}
                 }
                 if(s.shopping.size>=MAX_SHOPPING_ITEMS)Text(s.tr("500 Artikel erreicht.","500 items reached."),style=MaterialTheme.typography.bodySmall)
@@ -81,7 +82,7 @@ internal fun ShoppingDashboard(s:Settings,onChange:(Settings)->Boolean) {
                     Text(if(search.isBlank())s.tr("Noch keine Einkaufsartikel.","No shopping items yet.") else s.tr("Keine Treffer.","No matches."))
                     if(search.isNotBlank())TextButton(enabled=s.shopping.size<MAX_SHOPPING_ITEMS,onClick={
                         quantityFocus=false
-                        edit=ShoppingItem(UUID.randomUUID().toString(),search.trim().take(200),category=lastCategory.takeIf{it in s.shoppingCategories}.orEmpty())
+                        edit=s.newShoppingItem(title=search.trim().take(200),category=lastCategory)
                     }){Text(s.tr("+ Gesuchten Artikel anlegen","+ Add searched item"))}
                 }
                 else {
@@ -147,7 +148,11 @@ internal fun ShoppingDashboard(s:Settings,onChange:(Settings)->Boolean) {
             val exists=s.shopping.any{it.id==updated.id}
             val items=if(exists)s.shopping.map{if(it.id==updated.id)updated else it} else s.shopping+updated
             if(items.size<=MAX_SHOPPING_ITEMS&&onChange(s.copy(shopping=items))){
-                lastCategory=updated.category;edit=null;if(!exists)search=""
+                lastCategory=updated.category;edit=null
+                if(!exists){
+                    search=""
+                    if(updated.prioritized&&s.shoppingAutoScroll)listState.requestScrollToItem(0)
+                }
             }
         })
     }
@@ -164,6 +169,7 @@ private fun ShoppingEditor(s:Settings,original:ShoppingItem,quantityFocus:Boolea
     var title by remember(original.id){mutableStateOf(original.title)}
     var quantity by remember(original.id){mutableStateOf(original.quantity)}
     var category by remember(original.id){mutableStateOf(original.category)}
+    var marked by remember(original.id){mutableStateOf(original.prioritized)}
     var menu by remember{mutableStateOf(false)}
     val exists=s.shopping.any{it.id==original.id}
     AlertDialog(onDismissRequest=onDismiss,title={Text(if(exists)s.tr("Artikel bearbeiten","Edit item") else s.tr("Artikel hinzufügen","Add item"))},
@@ -190,10 +196,14 @@ private fun ShoppingEditor(s:Settings,original:ShoppingItem,quantityFocus:Boolea
                         }
                     }
                 }
+                if(!exists)Row(Modifier.fillMaxWidth().toggleable(value=marked,role=Role.Checkbox,onValueChange={marked=it}),verticalAlignment=Alignment.CenterVertically){
+                    Checkbox(checked=marked,onCheckedChange=null,modifier=Modifier.padding(12.dp))
+                    Text(s.tr("In Liste markieren","Mark in list"))
+                }
             }
         },
         confirmButton={TextButton(enabled=title.isNotBlank()&&(exists||s.shopping.size<MAX_SHOPPING_ITEMS),
-            onClick={onSave(original.copy(title=title.trim(),category=category.takeIf{it in s.shoppingCategories}.orEmpty(),quantity=checkedQuantity(quantity)))}){Text(s.tr("Speichern","Save"))}},
+            onClick={onSave(original.copy(title=title.trim(),category=category.takeIf{it in s.shoppingCategories}.orEmpty(),quantity=checkedQuantity(quantity),prioritized=if(exists)original.prioritized else marked))}){Text(s.tr("Speichern","Save"))}},
         dismissButton={TextButton(onClick=onDismiss){Text(s.tr("Abbrechen","Cancel"))}})
 }
 

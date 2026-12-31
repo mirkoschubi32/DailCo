@@ -65,23 +65,30 @@ Android runtime framework APIs, including Android's own org.json implementation,
 
 The direct review identified no obvious blocker for choosing GPL-3.0-only for the project's own code, provided the actual third-party components are used and distributed in accordance with their own terms. This is a preliminary technical and licensing review, not a legal opinion.
 
-Before public GitHub APK distribution or F-Droid submission:
+Release verification for GitHub APK distribution or F-Droid submission:
 
-1. The resolved Gradle dependency reports have been generated and inspected for 0.9.2. Version 0.9.3 does not change the declared dependencies; regenerate and compare the release dependency graph before distribution. Regenerate after dependency changes: Direct declarations do not establish which exact transitive dependencies or variants are selected. Run from the project root (files go outside the Git working tree):
+1. The resolved Gradle dependency reports have been generated and inspected for 0.9.2. Version 0.9.4 does not change the declared dependencies; regenerate and compare the release dependency graph before distribution. Regenerate after dependency changes: Direct declarations do not establish which exact transitive dependencies or variants are selected. Run from the project root (files go outside the Git working tree):
    ```bash
    ./gradlew :app:dependencies --configuration releaseRuntimeClasspath --console=plain > "$HOME/DailCo_Abhaengigkeiten_Release.txt"
    ./gradlew :app:dependencies --configuration debugUnitTestRuntimeClasspath --console=plain > "$HOME/DailCo_Abhaengigkeiten_Tests.txt"
    ./gradlew :app:buildEnvironment --console=plain > "$HOME/DailCo_Build_Umgebung.txt"
    ```
    Inspect versions, resolution errors, all transitive libraries and FOSS eligibility; do not treat a successful dependency-report command as a completed licence audit.
-2. Rebuild and verify the updated APK contains the offline notices listed above. The previous APK and the cache-extracted documents were checked, including the Mail/Activation source headers. Individual Apache-source attribution headers have not all been independently reviewed; complete the required attribution and corresponding-source checks before public distribution.
+2. Rebuild and verify the updated APK contains the offline notices listed above. The previous APK and the cache-extracted documents were checked, including the Mail/Activation source headers. Individual Apache-source attribution headers have not all been independently reviewed; complete the required attribution and corresponding-source checks for release distribution.
 3. Review Android build tooling, prebuilt wrapper provenance, source availability, reproducibility and signing. Ensure the source tag corresponds to the binary.
 4. Review the external data providers separately: Open-Meteo, Kraken, chosen RSS/Atom feeds, iCalendar and IMAP. Their data licences, terms, attribution and access rules are not made GPL by the app licence. See [PRIVACY.md](PRIVACY.md).
 5. Verify the rights to release all original code and assets under GPL, including AI-assisted contributions. Do not publish private data, keys, private feed or calendar URLs, or signing secrets.
-6. Re-run all unit tests and test the actual device build. Keep the Git repository private until the owner decides to publish after the outstanding review.
+6. Re-run all unit tests and test the actual device build.
 
 Relevant F-Droid documentation: [Inclusion Policy](https://f-droid.org/docs/Inclusion_Policy/) and [submission checklist](https://f-droid.org/en/docs/Submitting_to_F-Droid_Quick_Start_Guide/).
 
 ## Kurzfassung (Deutsch)
 
 Die eigene Software ist GPL-3.0-only. Die eingebundenen Komponenten behalten ihre eigenen Open-Source-Lizenzen. Bei den E-Mail-Bibliotheken sind Lizenzkombinationen und Ausnahmen zu beachten. JUnit und JSON-java werden hier nur in JVM-Unit-Tests verwendet. Das vollständige aufgelöste Release-Inventar ist oben verlinkt; die Mail-/Activation-Quellarchive wurden geprüft. Die Lizenztexte sind offline in der App vorgesehen. Der aktualisierte Build, die vollständige Quellcode-Bereitstellung, noch erforderliche individuelle Hinweise, externe Dienste und F-Droid-Eignung sind vor der Veröffentlichung zu prüfen.
+
+
+### External service notes (0.9.4)
+
+- Open-Meteo: free hosted API for non-commercial use under its [terms](https://open-meteo.com/en/terms); weather data CC BY 4.0, processed by DailCo and attributed with the licence link. The local quota is deliberately 90% of documented limits; server-side weighted calls and shared IP/application limits may differ. Clarify shared IP/application limits with the provider. GeoNames location data are attributed separately.
+- Kraken: the Market Data Team confirmed that the described app display does not need a separate licence or fee; display attribution “Market Data: Kraken”, no logo or implied endorsement. No standalone redistribution of the raw dataset, feed, API, export or download. See [EEA terms](https://www.kraken.com/legal/eea-terms) and applicable API limits. Confidential correspondence is not included in the source tree.
+- The device encryption implementation uses Android Keystore and platform cryptographic APIs; no new library dependency is introduced.

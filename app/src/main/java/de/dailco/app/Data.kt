@@ -90,22 +90,28 @@ private fun encode(s: String) = URLEncoder.encode(s, "UTF-8")
 private fun hash(s: String) = MessageDigest.getInstance("SHA-256").digest(s.toByteArray()).joinToString("") { "%02x".format(it.toInt() and 255) }
 
 object Net {
-    fun get(url: String, maxBytes: Int = 2_000_000, articleHtml:Boolean=false): String {
+    fun get(url: String, maxBytes: Int = 2_000_000, articleHtml:Boolean=false,
+            beforeRequest: (() -> Unit)? = null, onResponse: ((Int,String?) -> Unit)? = null): String {
         require(validHttps(url))
         var current = url
         repeat(5) {
             if(articleHtml)require(publicArticleHost(URL(current).host)){"Non-public article host"}
+            beforeRequest?.invoke()
             val c = URL(current).openConnection() as HttpURLConnection
             try {
                 c.connectTimeout = 8000; c.readTimeout = 12000
                 c.instanceFollowRedirects = false
+                // Keep persistent response caching under DailCo's encrypted cache control.
+                c.useCaches=false
                 if(articleHtml){
-                    c.useCaches=false
                     c.setRequestProperty("Accept","text/html, application/xhtml+xml")
                 }
                 c.setRequestProperty("User-Agent", "DailCo/${BuildConfig.VERSION_NAME} (Android)")
                 val code = c.responseCode
+                onResponse?.invoke(code, c.getHeaderField("Retry-After"))
                 if (code in 300..399) {
+                    // Provider requests must not escape the known endpoint or silently follow redirects.
+                    check(beforeRequest == null) { "Unexpected provider redirect" }
                     val location = c.getHeaderField("Location") ?: error("Redirect ohne Ziel")
                     current = URL(URL(current), location).toString()
                     require(validHttps(current)) { "Unsicheres Weiterleitungsziel" }
@@ -132,26 +138,134 @@ object Net {
 
 class DataRepository(context: Context) {
     private val cache = context.getSharedPreferences("public_cache", Context.MODE_PRIVATE)
-    private fun <T> cached(key: String, url: String, parse: (String) -> T): Cached<T> {
-        val k = hash(key)
-        try {
-            val text = Net.get(url); val value = parse(text); val now = System.currentTimeMillis()
-            cache.edit().putString(k, text).putLong(k + "_time", now).apply()
-            return Cached(value,now)
-        } catch (e: Exception) {
-            val old = cache.getString(k,null) ?: throw e
-            return Cached(parse(old),cache.getLong(k + "_time", 0),true)
+    private val crypto = LocalCrypto("de.dailco.app.cache.v1")
+    private val quota = OpenMeteoQuota(context)
+    private var allowedSources = emptySet<String>()
+    private var paused = false
+    init {
+        synchronized(cacheLock) {
+            // Previous versions stored raw ICS/RSS. They are disposable, unlike settings:
+            // delete all legacy cache entries on upgrade instead of keeping a plaintext copy.
+            generation++
+            if (!cache.getBoolean("encrypted_v1", false)) {
+                check(cache.edit().clear().putBoolean("encrypted_v1", true).putBoolean("weather_keys_v2",true).commit())
+            } else if (!cache.getBoolean("weather_keys_v2",false)) {
+                // Older encrypted public keys did not distinguish forecasts and prices.
+                // Discard those disposable entries once; retain calendar and RSS snapshots.
+                val edit=cache.edit()
+                cache.all.keys.filter{it.startsWith("data_")}.forEach{edit.remove(it)}
+                check(edit.putBoolean("weather_keys_v2",true).commit())
+            }
         }
     }
-    // Cache the last valid whole ICS snapshot, so changed/deleted events are replaced on refresh.
+
+    private fun cacheKey(key: String) = when {
+        key.startsWith("ical:") -> "ical_" + hash(key)
+        key.startsWith("feed:") -> "feed_" + hash(key)
+        key.startsWith("https://api.open-meteo.com/v1/forecast?") -> "weather_" + hash(key)
+        else -> "data_" + hash(key)
+    }
+
+    // Only configured sources may populate the disk cache. Also clean orphaned sources at startup.
+    internal fun configureSources(s: Settings): Unit = synchronized(cacheLock) {
+        val next = (s.calendarSubscriptions.filter { it.enabled }.map { cacheKey("ical:" + it.url) } +
+                s.feeds.map { cacheKey("feed:" + it.url) } +
+                listOfNotNull(s.location,s.secondLocation).map { cacheKey(forecastUrl(it)) }).toSet()
+        if (next != allowedSources) generation++
+        allowedSources = next
+        val stale = cache.all.keys.filter {
+            (it.startsWith("ical_") || it.startsWith("feed_") || it.startsWith("weather_")) && it.removeSuffix("_time") !in next
+        }
+        if (stale.isNotEmpty()) {
+            val edit = cache.edit()
+            stale.forEach { edit.remove(it) }
+            check(edit.commit()) { "Cache cleanup failed" }
+        }
+    }
+
+    // Invalidate all in-flight writers and pause retrieval until leaving settings.
+    internal fun pauseAndClearCache() = synchronized(cacheLock) {
+        paused = true
+        generation++
+        check(cache.edit().clear().putBoolean("encrypted_v1", true).putBoolean("weather_keys_v2",true).commit()) { "Cache cleanup failed" }
+    }
+    internal fun resumeCache(): Unit = synchronized(cacheLock) { paused = false; generation++; Unit }
+    internal fun weatherQuota(): QuotaSnapshot = quota.snapshot()
+
+    private fun eligible(k: String, epoch: Long): Boolean =
+        !paused && generation == epoch &&
+                (!(k.startsWith("ical_") || k.startsWith("feed_") || k.startsWith("weather_")) || k in allowedSources)
+
+    private fun begin(): Long = synchronized(cacheLock) {
+        check(!paused) { "Cache paused" }
+        generation
+    }
+    private fun <T> readCached(k: String, epoch: Long, parse: (String) -> T): Cached<T>? {
+        val stored = synchronized(cacheLock) {
+            if (!eligible(k,epoch)) return null
+            val raw = cache.getString(k,null) ?: return null
+            raw to cache.getLong(k+"_time",0)
+        }
+        try {
+            val parsed = parse(crypto.open(stored.first,k))
+            return synchronized(cacheLock) {
+                if (eligible(k,epoch)) Cached(parsed,stored.second,true) else null
+            }
+        } catch (_:Exception) {
+            synchronized(cacheLock) {
+                if (eligible(k,epoch) && cache.getString(k,null)==stored.first)
+                    cache.edit().remove(k).remove(k+"_time").apply()
+            }
+            return null
+        }
+    }
+    private fun <T> cached(key: String, url: String, epoch: Long = begin(),
+                           maxAgeMs: Long = 0L, fetch: () -> String = { Net.get(url) }, parse: (String) -> T): Cached<T> {
+        val k = cacheKey(key)
+        synchronized(cacheLock) { check(eligible(k,epoch)) { "Source or cache no longer active" } }
+        if (maxAgeMs > 0) {
+            val stamp = synchronized(cacheLock) { cache.getLong(k+"_time",0) }
+            val age = System.currentTimeMillis() - stamp
+            if (stamp > 0 && age >= 0L && age < maxAgeMs)
+                readCached(k,epoch,parse)?.let { return it.copy(offline=false) }
+        }
+        val text: String
+        val value: T
+        try {
+            text = fetch()
+            value = parse(text)
+        } catch (e: Exception) {
+            val old = readCached(k,epoch,parse)
+            if (old != null) return old
+            if (e is OpenMeteoLimited) throw e
+            // Network exceptions sometimes include a full private URL. Never surface it.
+            throw IllegalStateException("Abruf fehlgeschlagen / Request failed")
+        }
+        val now = System.currentTimeMillis()
+        // Perform crypto off the cache lock, then verify the generation before writing.
+        // No plaintext fallback even if the device's encryption key is unavailable.
+        val sealed = runCatching { crypto.seal(text,k,create=true) }.getOrNull()
+        synchronized(cacheLock) {
+            check(eligible(k,epoch)) { "Source or cache no longer active" }
+            if (sealed != null) cache.edit().putString(k,sealed).putLong(k+"_time",now).apply()
+        }
+        return Cached(value,now)
+    }
+
+    private fun meteoRequest(url: String, units: Int): String =
+        Net.get(url,beforeRequest={quota.reserve(units)},onResponse={status,retryAfter->
+            quota.noteFailure(status,retryAfter)
+            if (status==429 || status==503) throw OpenMeteoLimited()
+        })
+
     internal fun calendar(source:CalendarSubscription,from:LocalDate,to:LocalDate,zone:ZoneId):Cached<IcalResult> =
         cached("ical:"+source.url,source.url){raw->parseInternetCalendar(raw,source,from,to,zone)}
-    internal fun clearCalendarCache(url:String){
-        val key=hash("ical:"+url)
-        cache.edit().remove(key).remove(key+"_time").apply()
-    }
+
     fun searchPlaces(query: String): List<Location> {
-        val j = JSONObject(Net.get("https://geocoding-api.open-meteo.com/v1/search?name=${encode(query)}&count=8&language=de&format=json"))
+        val url = "https://geocoding-api.open-meteo.com/v1/search?name=${encode(query)}&count=8&language=de&format=json"
+        val j = try { JSONObject(meteoRequest(url,GEOCODING_REQUEST_UNITS)) }
+            catch(e:OpenMeteoLimited){throw e}
+            catch(_:Exception){throw IllegalStateException("Ortssuche fehlgeschlagen / Location search failed")}
         val a = j.optJSONArray("results") ?: return emptyList()
         return List(a.length()) {
             val r = a.getJSONObject(it)
@@ -159,21 +273,28 @@ class DataRepository(context: Context) {
             Location(name, r.getDouble("latitude"), r.getDouble("longitude"))
         }
     }
+    private fun forecastUrl(loc:Location) =
+        "https://api.open-meteo.com/v1/forecast?latitude=${loc.latitude}&longitude=${loc.longitude}&current=temperature_2m,weather_code,wind_speed_10m&hourly=temperature_2m,precipitation_probability,wind_speed_10m,weather_code&daily=temperature_2m_min,temperature_2m_max,precipitation_probability_max,weather_code,sunrise,sunset&timezone=auto&forecast_days=7"
+
     fun weather(loc: Location): Cached<Weather> {
-        val url = "https://api.open-meteo.com/v1/forecast?latitude=${loc.latitude}&longitude=${loc.longitude}&current=temperature_2m,weather_code,wind_speed_10m&hourly=temperature_2m,precipitation_probability,wind_speed_10m,weather_code&daily=temperature_2m_min,temperature_2m_max,precipitation_probability_max,weather_code,sunrise,sunset&timezone=auto&forecast_days=7"
-        return cached(url,url,::parseWeather)
+        val url = forecastUrl(loc)
+        // Serialize forecasts; identical selected coordinates share a recent successful response.
+        val epoch=begin()
+        return synchronized(forecastLock) {
+            cached(url,url,epoch,maxAgeMs=60_000L,fetch={meteoRequest(url,WEATHER_REQUEST_UNITS)},parse=::parseWeather)
+        }
     }
     fun bitcoin(currency: String, period: BitcoinPeriod): Cached<Bitcoin> {
         val interval=period.intervalMinutes
         val url = "https://api.kraken.com/0/public/OHLC?pair=XBT${currency}&interval=$interval"
-        // Cache source candles by currency and interval (several periods share an interval).
         return cached(url,url) { raw -> parseBitcoin(raw,period) }
     }
     fun news(feeds: List<Feed>): Cached<News> {
+        val epoch=begin()
         val results = ArrayList<Pair<Feed,Cached<List<Article>>>>(); var failures = 0
         for (f in feeds) {
             try {
-                val res = cached("feed:" + f.url,f.url) { raw -> parseFeed(raw, f) }
+                val res = cached("feed:" + f.url,f.url,epoch) { raw -> parseFeed(raw, f) }
                 if (res.offline) failures++
                 results.add(f to res)
             } catch (_:Exception) { failures++ }
@@ -182,6 +303,11 @@ class DataRepository(context: Context) {
         val articles = mergeLimitedArticles(results.map { (feed,cached)->feed to cached.data })
         val time = results.minOfOrNull { it.second.updated } ?: System.currentTimeMillis()
         return Cached(News(articles,failures,feeds.size),time,failures > 0)
+    }
+    private companion object {
+        val cacheLock=Any()
+        val forecastLock=Any()
+        var generation=0L
     }
 }
 

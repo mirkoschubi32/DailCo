@@ -11,8 +11,8 @@ android {
         applicationId = "de.dailco.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 13
-        versionName = "0.9.3"
+        versionCode = 14
+        versionName = "0.9.4"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -38,4 +38,12 @@ dependencies {
     debugImplementation("androidx.compose.ui:ui-tooling:1.8.2")
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20240303")
+}
+val dailcoVersion = android.defaultConfig.versionName
+
+tasks.register<Copy>("exportDebugApk") {
+    dependsOn("assembleDebug")
+    from(layout.buildDirectory.file("outputs/apk/debug/app-debug.apk"))
+    into(layout.buildDirectory.dir("outputs/dailco"))
+    rename { "DailCo-v${dailcoVersion}-debug.apk" }
 }

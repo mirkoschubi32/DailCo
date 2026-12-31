@@ -99,18 +99,41 @@ class MainActivity: ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         val store=SettingsStore(this)
-        val repo=DataRepository(this)
         val mailStore=MailAccountStore(this)
         val mailRepo=MailRepository()
-        setContent { DailCo(store,repo,mailStore,mailRepo,resumeCount,foreground) }
+        val startup=runCatching {
+            val initial=store.read()
+            val repo=DataRepository(this)
+            repo.configureSources(initial)
+            initial to repo
+        }
+        setContent {
+            val ready=startup.getOrNull()
+            if(ready!=null)DailCo(store,ready.second,mailStore,mailRepo,resumeCount,foreground,ready.first)
+            else MaterialTheme(colorScheme=if(isSystemInDarkTheme())darkColors else lightColors){
+                Surface(Modifier.fillMaxSize()){
+                    Column(Modifier.systemBarsPadding().padding(24.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
+                        Text("DailCo",style=MaterialTheme.typography.headlineMedium)
+                        Text("Der geschützte Speicher konnte nicht geöffnet werden. Die App setzt die Einstellungen bei diesem Fehler nicht auf Standardwerte zurück. Bitte nicht deinstallieren oder App-Daten löschen. / Protected storage could not be opened. The app does not reset settings to defaults on this error. Do not uninstall or clear app data.")
+                        Button(onClick={recreate()}){Text("Erneut versuchen / Retry")}
+                    }
+                }
+            }
+        }
     }
 }
 
 @Composable
-private fun DailCo(store:SettingsStore,repo:DataRepository,mailStore:MailAccountStore,mailRepo:MailRepository,resumeCount:Int,foreground:Boolean) {
+private fun DailCo(store:SettingsStore,repo:DataRepository,mailStore:MailAccountStore,mailRepo:MailRepository,resumeCount:Int,foreground:Boolean,initialSettings:Settings) {
     val context=LocalContext.current
-    var settings by remember { mutableStateOf(store.read()) }
+    var settings by remember { mutableStateOf(initialSettings) }
     var editing by remember { mutableStateOf(false) }
+    var cachePaused by remember { mutableStateOf(false) }
+    var cacheBusy by remember { mutableStateOf(false) }
+    var plainExport by remember { mutableStateOf<Pair<BackupKind,BackupFormat>?>(null) }
+    LaunchedEffect(editing,cachePaused){
+        if(!editing&&cachePaused){repo.resumeCache();cachePaused=false}
+    }
     var section by remember { mutableStateOf<SettingsSection?>(null) }
     var draft by remember { mutableStateOf(settings) }
     var notice by remember { mutableStateOf<String?>(null) }
@@ -158,13 +181,16 @@ private fun DailCo(store:SettingsStore,repo:DataRepository,mailStore:MailAccount
     }
     val requestCalendar=rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { calendarPermission=it; refresh++ }
     fun save(s:Settings):Boolean {
-        return try {
-            val oldUrls=settings.calendarSubscriptions.map{it.url}.toSet()
-            store.write(s); settings=s
-            (oldUrls-s.calendarSubscriptions.map{it.url}.toSet()).forEach{runCatching{repo.clearCalendarCache(it)}}
-            true
+        try {
+            store.write(s)
+        } catch (_:Exception) {
+            notice=settings.tr("Einstellungen konnten nicht sicher gespeichert werden.","Could not securely save settings.")
+            return false
         }
-        catch(e:Exception) { notice=e.message ?: "Save failed"; false }
+        settings=s
+        try { repo.configureSources(s) }
+        catch(_:Exception){notice=s.tr("Einstellungen gespeichert. Zwischenspeicher konnte nicht vollständig bereinigt werden.","Settings saved. Cache cleanup was incomplete.")}
+        return true
     }
     fun deleteTodo(todo:Todo):Boolean {
         val index=settings.todos.indexOfFirst{it.id==todo.id}
@@ -189,7 +215,7 @@ private fun DailCo(store:SettingsStore,repo:DataRepository,mailStore:MailAccount
                 }
                 notice=settings.tr("Sicherung gespeichert.","Backup saved.")
             }catch(e:CancellationException){throw e}
-            catch(e:Exception){notice=settings.tr("Export fehlgeschlagen: ","Export failed: ")+e.localizedMessage}
+            catch(_:Exception){notice=settings.tr("Export fehlgeschlagen.","Export failed.")}
         }
     }
     fun writeBackup(uri:Uri?,format:BackupFormat) {
@@ -204,6 +230,12 @@ private fun DailCo(store:SettingsStore,repo:DataRepository,mailStore:MailAccount
     }
     val exportJson=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri -> writeBackup(uri,BackupFormat.JSON) }
     val exportCsvFile=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri -> writeBackup(uri,BackupFormat.CSV) }
+    fun launchPlainExport(kind:BackupKind,format:BackupFormat){
+        backupKindName=kind.name
+        val name=when(kind){BackupKind.ALL->"DailCo_Backup";BackupKind.SHOPPING->"DailCo_Einkaufsliste";BackupKind.TODO->"DailCo_Todo";BackupKind.NEWS->"DailCo_Nachrichtenquellen"}
+        val filename="${name}_${LocalDate.now()}.${format.extension}"
+        if(format==BackupFormat.CSV)exportCsvFile.launch(filename) else exportJson.launch(filename)
+    }
     val import=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if(uri!=null) scope.launch {
             val legacyTodos=settings.todos
@@ -238,7 +270,8 @@ private fun DailCo(store:SettingsStore,repo:DataRepository,mailStore:MailAccount
                 } else pendingListImport=withContext(Dispatchers.IO){
                     if(format==BackupFormat.CSV)decodeCsv(data,kind,current) else decodeList(data,kind)
                 }
-            } catch(e:Exception) { notice=settings.tr("Ungültige Sicherung. Bestehende Einstellungen bleiben erhalten. ","Invalid backup. Existing settings remain unchanged. ")+(e.localizedMessage ?: "") }
+            } catch(e:CancellationException){throw e}
+            catch(_:Exception) { notice=settings.tr("Ungültige Sicherung. Bestehende Einstellungen bleiben erhalten.","Invalid backup. Existing settings remain unchanged.") }
         }
     }
     val appearance=if(editing)draft else settings
@@ -263,6 +296,11 @@ private fun DailCo(store:SettingsStore,repo:DataRepository,mailStore:MailAccount
     var news by remember(s.feeds) { mutableStateOf(Load<Cached<News>>()) }
     var events by remember(s.selectedAndroidCalendars,s.calendarSubscriptions,calendarPermission) { mutableStateOf(Load<CalendarResult>()) }
     var weatherPage by rememberSaveable { mutableIntStateOf(0) }
+    LaunchedEffect(s.location,s.secondLocation){
+        if(s.secondLocation==null)weatherPage=0
+        else if(s.location==null)weatherPage=1
+    }
+    val cacheOnline=foreground&&!cachePaused
     val weatherActive=enabled(Module.WEATHER)||enabled(Module.COMMUTE)
     val bitcoinActive=enabled(Module.BITCOIN)
     val newsActive=enabled(Module.NEWS)
@@ -271,9 +309,9 @@ private fun DailCo(store:SettingsStore,repo:DataRepository,mailStore:MailAccount
     var mail by remember(accounts) { mutableStateOf(Load<List<InboxResult>>()) }
     var mailMutation by remember{mutableStateOf(false)}
     var mailMutationError by remember{mutableStateOf<String?>(null)}
-    LaunchedEffect(s.location,weatherActive,refresh,foreground,s.intervals.weather) {
+    LaunchedEffect(s.location,s.secondLocation,weatherActive,refresh,cacheOnline,s.intervals.weather) {
         val loc=s.location
-        if(!foreground||!weatherActive||loc==null) return@LaunchedEffect
+        if(!cacheOnline||!weatherActive||loc==null) return@LaunchedEffect
         do {
             weather=weather.copy(running=true,error=null)
             try { weather=Load(withContext(Dispatchers.IO){repo.weather(loc)}) }
@@ -282,9 +320,9 @@ private fun DailCo(store:SettingsStore,repo:DataRepository,mailStore:MailAccount
         } while(waitForRefresh(s.intervals.weather))
     }
     val secondWeatherActive=enabled(Module.WEATHER)
-    LaunchedEffect(s.secondLocation,secondWeatherActive,refresh,foreground,s.intervals.weather) {
+    LaunchedEffect(s.secondLocation,s.location,secondWeatherActive,refresh,cacheOnline,s.intervals.weather) {
         val loc=s.secondLocation
-        if(!foreground||!secondWeatherActive||loc==null)return@LaunchedEffect
+        if(!cacheOnline||!secondWeatherActive||loc==null)return@LaunchedEffect
         do {
             weather2=weather2.copy(running=true,error=null)
             try{weather2=Load(withContext(Dispatchers.IO){repo.weather(loc)})}
@@ -292,8 +330,8 @@ private fun DailCo(store:SettingsStore,repo:DataRepository,mailStore:MailAccount
             catch(e:Exception){weather2=weather2.copy(running=false,error=e.localizedMessage ?: "Network error")}
         } while(waitForRefresh(s.intervals.weather))
     }
-    LaunchedEffect(s.currency,s.bitcoinPeriod,bitcoinActive,refresh,foreground,s.intervals.bitcoin) {
-        if(!foreground||!bitcoinActive) return@LaunchedEffect
+    LaunchedEffect(s.currency,s.bitcoinPeriod,bitcoinActive,refresh,cacheOnline,s.intervals.bitcoin) {
+        if(!cacheOnline||!bitcoinActive) return@LaunchedEffect
         do {
             btc=btc.copy(running=true,error=null)
             try {btc=Load(withContext(Dispatchers.IO){repo.bitcoin(s.currency,s.bitcoinPeriod)})}
@@ -301,8 +339,8 @@ private fun DailCo(store:SettingsStore,repo:DataRepository,mailStore:MailAccount
             catch(e:Exception){btc=btc.copy(running=false,error=e.localizedMessage ?: "Network error")}
         } while(waitForRefresh(s.intervals.bitcoin))
     }
-    LaunchedEffect(s.feeds,newsActive,refresh,foreground,s.intervals.news) {
-        if(!foreground||!newsActive||s.feeds.isEmpty())return@LaunchedEffect
+    LaunchedEffect(s.feeds,newsActive,refresh,cacheOnline,s.intervals.news) {
+        if(!cacheOnline||!newsActive||s.feeds.isEmpty())return@LaunchedEffect
         do {
             news=news.copy(running=true,error=null)
             try{news=Load(withContext(Dispatchers.IO){repo.news(s.feeds)})}
@@ -310,9 +348,9 @@ private fun DailCo(store:SettingsStore,repo:DataRepository,mailStore:MailAccount
             catch(e:Exception){news=news.copy(running=false,error=e.localizedMessage ?: "Network error")}
         } while(waitForRefresh(s.intervals.news))
     }
-    LaunchedEffect(s.selectedAndroidCalendars,s.calendarSubscriptions,calendarPermission,calendarActive,refresh,resumeCount,foreground,s.intervals.calendar,now.toLocalDate()) {
+    LaunchedEffect(s.selectedAndroidCalendars,s.calendarSubscriptions,calendarPermission,calendarActive,refresh,resumeCount,cacheOnline,s.intervals.calendar,now.toLocalDate()) {
         val subscriptions=s.calendarSubscriptions.filter{it.enabled}
-        if(!foreground||!calendarActive||(!calendarPermission&&subscriptions.isEmpty()))return@LaunchedEffect
+        if(!cacheOnline||!calendarActive||(!calendarPermission&&subscriptions.isEmpty()))return@LaunchedEffect
         do {
             events=events.copy(running=true,error=null)
             val zone=ZoneId.systemDefault()
@@ -372,6 +410,22 @@ private fun DailCo(store:SettingsStore,repo:DataRepository,mailStore:MailAccount
                     SettingsScreen(draft,{draft=it},repo,calendarPermission,{requestCalendar.launch(Manifest.permission.READ_CALENDAR)},
                         section=section,onSection={section=it},
                         accounts=accounts,mailStoreFailed=mailStoreFailed,mailRepo=mailRepo,onSaveAccounts={saveAccounts(it)},
+                        onClearCache={
+                            cachePaused=true
+                            // Repository blocks all pre-clear writers, including requests still in flight.
+                            weather=Load();weather2=Load();btc=Load();news=Load();events=Load()
+                            cacheBusy=true
+                            scope.launch {
+                                try {
+                                    withContext(Dispatchers.IO){repo.pauseAndClearCache()}
+                                    weather=Load();weather2=Load();btc=Load();news=Load();events=Load()
+                                    notice=s.tr("Gespeicherte Online-Daten wurden entfernt. Einstellungen, Konten und Listen bleiben erhalten. Aktive Quellen werden bei Bedarf wieder geladen.","Saved online data was removed. Settings, accounts and lists are retained. Active sources will be retrieved again as needed.")
+                                } catch(e:CancellationException){throw e}
+                                catch(_:Exception){
+                                    notice=s.tr("Zwischenspeicher konnte nicht sicher gelöscht werden. Bitte erneut versuchen.","Could not safely clear the cache. Please retry.")
+                                } finally {cacheBusy=false}
+                            }
+                        },
                         onSave={
                             if(!validTime(draft.commuteThere)||!validTime(draft.commuteBack)) { section=SettingsSection.WEATHER;notice=s.tr("Uhrzeit im Format HH:MM eingeben.","Enter time as HH:MM.") }
                             else if(!validCommuteDuration(draft.commuteThereMinutes)||!validCommuteDuration(draft.commuteBackMinutes)) { section=SettingsSection.WEATHER;notice=s.tr("Fahrtdauer: 1 bis 180 Minuten eingeben.","Enter a ride duration from 1 to 180 minutes.") }
@@ -387,12 +441,8 @@ private fun DailCo(store:SettingsStore,repo:DataRepository,mailStore:MailAccount
                                 if(mailStoreFailed)notice=s.tr("E-Mail-Konten sind nicht lesbar. Keine Komplettsicherung möglich.","Email accounts cannot be read. Full backup unavailable.")
                                 else exportPasswordDialog=true
                             }
-                            else {
-                                backupKindName=kind.name
-                                val name=when(kind){BackupKind.ALL->"DailCo_Backup";BackupKind.SHOPPING->"DailCo_Einkaufsliste";BackupKind.TODO->"DailCo_Todo";BackupKind.NEWS->"DailCo_Nachrichtenquellen"}
-                                val filename="${name}_${LocalDate.now()}.${format.extension}"
-                                if(format==BackupFormat.CSV)exportCsvFile.launch(filename) else exportJson.launch(filename)
-                            }
+                            else if(kind==BackupKind.ALL||kind==BackupKind.NEWS)plainExport=kind to format
+                            else launchPlainExport(kind,format)
                         },
                         onImport={kind,format->
                             if(kind!=BackupKind.ALL&&draft!=settings)notice=s.tr("Bitte zuerst die Änderungen speichern.","Please save your changes first.")
@@ -421,7 +471,7 @@ private fun DailCo(store:SettingsStore,repo:DataRepository,mailStore:MailAccount
                         if(s.dashboardModules.none{it.enabled}) Panel(s.tr("Keine Module aktiv","No modules enabled")){ TextButton(onClick={openSettings(SettingsSection.DASHBOARD)}) { Text(s.tr("Module auswählen","Choose modules")) } }
                         for(config in s.dashboardModules.filter{it.enabled}) key(config.module) {
                             val summary=when(config.module){
-                                Module.WEATHER -> (if(weatherPage==1&&s.secondLocation!=null)weather2 else weather).data?.let{data->
+                                Module.WEATHER -> (if(s.secondLocation!=null&&(s.location==null||weatherPage==1))weather2 else weather).data?.let{data->
                                     "${symbol(data.data.code,data.data.isDayAt(data.data.observedAt ?: now.withZoneSameInstant(data.data.zone).toLocalDateTime()))} ${number(data.data.now)} °C · "+weatherDescription(data.data.code,s)+if(data.offline)" · "+s.tr("offline","offline") else ""
                                 }
                                 Module.COMMUTE -> weather.data?.data?.let{w->
@@ -448,6 +498,7 @@ private fun DailCo(store:SettingsStore,repo:DataRepository,mailStore:MailAccount
                                 val onHourly:(Boolean)->Unit={save(settings.copy(showHourlyForecast=it))}
                                 val onSettings:()->Unit={openSettings(SettingsSection.WEATHER)}
                                 if(s.secondLocation==null)WeatherCardContent(s,s.location,weather,now,onWeekly,onHourly,onSettings)
+                                else if(s.location==null)WeatherCardContent(s,s.secondLocation,weather2,now,onWeekly,onHourly,onSettings)
                                 else {
                                     val pager=rememberPagerState(initialPage=weatherPage.coerceIn(0,1),pageCount={2})
                                     LaunchedEffect(pager.currentPage){weatherPage=pager.currentPage}
@@ -465,7 +516,7 @@ private fun DailCo(store:SettingsStore,repo:DataRepository,mailStore:MailAccount
                                 }
                             }
                             Module.COMMUTE -> Panel(s.moduleName(Module.COMMUTE),info=s.tr("Regen: höchster Stundenwert über die Fahrtzeit (keine aufsummierte Wahrscheinlichkeit). Temperatur und Wind in der Anzeige beziehen sich auf die Abfahrtsstunde. Der Smiley bewertet die gewünschten Wetterarten und die Temperatur an der Abfahrtsstunde und den berührten Stundenwerten. Regenwahrscheinlichkeit ist eine separate Angabe; unbekannte oder nicht aktuelle Daten ergeben kein positives Symbol. Keine Strecken- oder Sicherheitsprognose.","Rain: maximum hourly probability during the ride (not cumulative). Displayed temperature and wind are for departure. The smiley checks preferred weather types and temperature at departure and overlapping hourly data points. Rain probability is a separate value; unknown or stale data never receive a positive symbol. Not a route or road-safety forecast.")) {
-                                if(s.location==null) EmptyAction(s.tr("Bitte zuerst einen Wetterstandort wählen.","Choose a weather location first."),s.tr("Ort auswählen","Select location")){openSettings(SettingsSection.WEATHER)}
+                                if(s.location==null) EmptyAction(s.tr("Bitte zuerst Standort 1 für das Pendlerwetter wählen.","Choose location 1 for commute weather first."),s.tr("Ort auswählen","Select location")){openSettings(SettingsSection.WEATHER)}
                                 else{
                                     Status(weather,s)
                                     weather.data?.let{data->
@@ -540,7 +591,7 @@ private fun DailCo(store:SettingsStore,repo:DataRepository,mailStore:MailAccount
                                     Text(String.format(s.locale(),"%+.2f %%",b.change)+" · "+s.tr("ca. ","approx. ")+s.tr(s.bitcoinPeriod.de,s.bitcoinPeriod.en),color=if(b.change>=0)MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error)
                                     if(b.partial)Text(s.tr("Nur ein Teil des Zeitraums ist verfügbar.","Only part of this period is available."),style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.error)
                                     BitcoinChart(b,s,fmt)
-                                    DataStamp(data,s,"Kraken · OHLC")
+                                    DataStamp(data,s,"Market Data: Kraken")
                                 }
                                 BitcoinPeriodPicker(s) { period -> save(settings.copy(bitcoinPeriod=period)) }
                             }
@@ -655,6 +706,8 @@ private fun DailCo(store:SettingsStore,repo:DataRepository,mailStore:MailAccount
                 }
             }
         }
+        if(cacheBusy)AlertDialog(onDismissRequest={},title={Text(s.tr("Zwischenspeicher wird gelöscht…","Clearing cache…"))},
+            text={LinearProgressIndicator(Modifier.fillMaxWidth())},confirmButton={})
         if(cryptoBusy)AlertDialog(onDismissRequest={},title={Text(s.tr("Sicherung wird verarbeitet…","Processing backup…"))},
             text={LinearProgressIndicator(Modifier.fillMaxWidth())},confirmButton={})
         fullImport?.let{full->
@@ -669,6 +722,12 @@ private fun DailCo(store:SettingsStore,repo:DataRepository,mailStore:MailAccount
                     fullImport=null
                 }){Text(s.tr("Wiederherstellen","Restore"))}},
                 dismissButton={TextButton(onClick={fullImport=null}){Text(s.tr("Abbrechen","Cancel"))}})
+        }
+        plainExport?.let{(kind,format)->
+            AlertDialog(onDismissRequest={plainExport=null},title={Text(s.tr("Unverschlüsselte Sicherung?","Unencrypted backup?"))},
+                text={Text(s.tr("Die Datei ist frei lesbar und kann persönliche Daten sowie RSS-Adressen mit geheimen Zugriffsschlüsseln enthalten. Für vertrauliche Daten ist die passwortverschlüsselte Komplettsicherung empfohlen. Datei nicht öffentlich teilen.","The file is readable without a password and may contain personal data and RSS URLs with secret access tokens. Use the password-encrypted full backup for confidential data. Do not share the file publicly."))},
+                confirmButton={TextButton(onClick={plainExport=null;launchPlainExport(kind,format)}){Text(s.tr("Exportieren","Export"))}},
+                dismissButton={TextButton(onClick={plainExport=null}){Text(s.tr("Abbrechen","Cancel"))}})
         }
         notice?.let{msg->AlertDialog(onDismissRequest={notice=null},title={Text("DailCo")},text={Text(msg)},confirmButton={TextButton(onClick={notice=null}){Text("OK")}})}
         pendingListImport?.let{backup->
@@ -706,14 +765,12 @@ private fun DailCo(store:SettingsStore,repo:DataRepository,mailStore:MailAccount
 }
 @Composable internal fun InfoButton(title:String,message:String) {
     var open by remember{mutableStateOf(false)}
-    val dashboardLanguage=LocalTileExpansion.current?.language
     IconButton(onClick={open=true},modifier=Modifier.size(40.dp).semantics{contentDescription=title+" – Info"}){
         Text("ⓘ",fontSize=22.sp,color=MaterialTheme.colorScheme.primary)
     }
     if(open)AlertDialog(onDismissRequest={open=false},title={Text(title)},
         text={Column(Modifier.heightIn(max=400.dp).verticalScroll(rememberScrollState())){
             Text(message)
-            if(dashboardLanguage!=null)ProjectLink(if(dashboardLanguage=="de")"Projektdokumentation auf GitHub" else "Project documentation on GitHub",projectDocumentation(dashboardLanguage),dashboardLanguage)
         }},
         confirmButton={TextButton(onClick={open=false}){Text("OK")}})
 }
@@ -732,7 +789,6 @@ private fun DailCo(store:SettingsStore,repo:DataRepository,mailStore:MailAccount
                 if(expansion!=null)Switch(checked=expansion.expanded,onCheckedChange=expansion.onChange,modifier=Modifier.semantics{contentDescription=title})
             }
             if(expansion?.expanded!=false)content()
-            else expansion?.let{if(it.weatherSource)WeatherSource(it.language)}
         }
     }
 }
@@ -744,7 +800,8 @@ private fun DailCo(store:SettingsStore,repo:DataRepository,mailStore:MailAccount
 @Composable private fun <T> DataStamp(data:Cached<T>,s:Settings,source:String){
     val stamp=Instant.ofEpochMilli(data.updated).atZone(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("dd.MM. HH:mm",s.locale()))
     if(source=="Open-Meteo")WeatherSource(s.language)
-    Text((if(source=="Open-Meteo")stamp else "$source · $stamp")+if(data.offline)" · "+s.tr("Zwischenspeicher / teilweise offline","Cached / partly offline") else "",style=MaterialTheme.typography.labelSmall,color=if(data.offline)MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
+    if(source=="Market Data: Kraken")KrakenSource()
+    Text((if(source=="Open-Meteo"||source=="Market Data: Kraken")stamp else "$source · $stamp")+if(data.offline)" · "+s.tr("Zwischenspeicher / teilweise offline","Cached / partly offline") else "",style=MaterialTheme.typography.labelSmall,color=if(data.offline)MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
 }
 private fun risk(i:Int)=if(i<0)"—" else "$i %"
 private fun number(v:Double)=if(v.isFinite())v.roundToInt().toString() else "—"
@@ -854,7 +911,7 @@ private fun SettingsScreen(
     requestCalendar:()->Unit,
     section:SettingsSection?,onSection:(SettingsSection?)->Unit,
     accounts:List<MailAccount>,mailStoreFailed:Boolean,mailRepo:MailRepository,onSaveAccounts:(List<MailAccount>)->Boolean,
-    onSave:()->Unit,onExport:(BackupKind,BackupFormat)->Unit,onImport:(BackupKind,BackupFormat)->Unit
+    onClearCache:()->Unit,onSave:()->Unit,onExport:(BackupKind,BackupFormat)->Unit,onImport:(BackupKind,BackupFormat)->Unit
 ) {
     val context=LocalContext.current
     val scope=rememberCoroutineScope()
@@ -925,6 +982,8 @@ private fun SettingsScreen(
                 IntervalPicker(s,"Bitcoin",s.intervals.bitcoin){onChange(s.copy(intervals=s.intervals.copy(bitcoin=it)))}
                 IntervalPicker(s,s.tr("Nachrichten","News"),s.intervals.news){onChange(s.copy(intervals=s.intervals.copy(news=it)))}
                 IntervalPicker(s,"E-Mail",s.intervals.mail){onChange(s.copy(intervals=s.intervals.copy(mail=it)))}
+                HorizontalDivider()
+                WeatherQuotaCard(s,repo)
             }
             if(section==SettingsSection.DASHBOARD)Panel(s.tr("Dashboard","Dashboard"),info=s.tr("Module aktivieren und mit den Pfeilen sortieren.","Enable modules and reorder with the arrows.")){
 
@@ -942,6 +1001,7 @@ private fun SettingsScreen(
             if(section==SettingsSection.LISTS)Panel(s.tr("Listen","Lists")){
                 CheckRow(s.tr("To-do: automatisch nach oben scrollen","To-do: automatically scroll to top"),s.todoAutoScroll){onChange(s.copy(todoAutoScroll=it))}
                 CheckRow(s.tr("Einkauf: automatisch nach oben scrollen","Shopping: automatically scroll to top"),s.shoppingAutoScroll){onChange(s.copy(shoppingAutoScroll=it))}
+                CheckRow(s.tr("Neue Einkaufsartikel standardmäßig markieren","Mark new shopping items by default"),s.shoppingMarkNewItems){onChange(s.copy(shoppingMarkNewItems=it))}
                 ListHeightControl(s,s.tr("Höhe der Einkaufsliste","Shopping list height"),s.shoppingListHeight){onChange(s.copy(shoppingListHeight=it))}
                 Text(s.tr("Die ausgewählte Höhe begrenzt den scrollbaren Listenbereich. To-do-Aufgaben werden direkt gelöscht; die letzte Aktion kann kurz rückgängig gemacht werden.",
                     "The selected height limits the scrollable list. Tasks are deleted directly; the most recent action can briefly be undone."),style=MaterialTheme.typography.bodySmall)
@@ -952,27 +1012,35 @@ private fun SettingsScreen(
                     choosingSecond=it=="2";query="";places=Load()
                 }
                 Text((if(choosingSecond)s.secondLocation else s.location)?.name ?: s.tr("Kein Standort gewählt","No location selected"),fontWeight=FontWeight.SemiBold)
-                if(choosingSecond&&s.secondLocation!=null)TextButton(onClick={onChange(s.copy(secondLocation=null))}){Text(s.tr("Zweiten Standort entfernen","Remove second location"))}
                 OutlinedTextField(query,{query=it;places=Load()},label={Text(s.tr("Stadt oder Ort","Town or city"))},modifier=Modifier.fillMaxWidth(),singleLine=true)
-                Button(enabled=query.trim().length>=2&&!places.running,onClick={
-                    val q=query.trim();val target=choosingSecond;places=Load(running=true)
-                    scope.launch {
-                        try {
-                            val result=withContext(Dispatchers.IO){repo.searchPlaces(q)}
-                            if(query.trim()==q&&choosingSecond==target)places=Load(result)
-                        }catch(e:CancellationException){throw e}
-                        catch(e:Exception){if(query.trim()==q&&choosingSecond==target)places=Load(error=e.localizedMessage ?: "Network error")}
-                    }
-                }){Text(s.tr("Ort suchen","Search location"))}
+                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp),verticalAlignment=Alignment.CenterVertically){
+                    Button(modifier=Modifier.weight(1f),contentPadding=PaddingValues(horizontal=8.dp,vertical=8.dp),
+                        enabled=query.trim().length>=2&&!places.running,onClick={
+                            val q=query.trim();val target=choosingSecond;places=Load(running=true)
+                            scope.launch {
+                                try {
+                                    val result=withContext(Dispatchers.IO){repo.searchPlaces(q)}
+                                    if(query.trim()==q&&choosingSecond==target)places=Load(result)
+                                }catch(e:CancellationException){throw e}
+                                catch(e:Exception){if(query.trim()==q&&choosingSecond==target)places=Load(error=e.localizedMessage ?: "Network error")}
+                            }
+                        }){Text(s.tr("Ort suchen","Search location"),textAlign=TextAlign.Center)}
+                    OutlinedButton(modifier=Modifier.weight(1f),contentPadding=PaddingValues(horizontal=8.dp,vertical=8.dp),
+                        enabled=(if(choosingSecond)s.secondLocation else s.location)!=null,onClick={
+                            onChange(s.withWeatherLocation(choosingSecond,null));query="";places=Load()
+                        }){Text(s.tr("Standort löschen","Remove location"),textAlign=TextAlign.Center)}
+                }
                 Status(places,s)
-                ProjectLink(s.tr("Ortsdaten: GeoNames (CC BY 4.0)","Location data: GeoNames (CC BY 4.0)"),"https://www.geonames.org/",s.language)
-                ProjectLink("CC BY 4.0","https://creativecommons.org/licenses/by/4.0/",s.language)
                 places.data?.let { list ->
                     if(list.isEmpty())Text(s.tr("Kein Ort gefunden.","No locations found."))
                     list.forEach{loc->
-                        TextButton(onClick={onChange(if(choosingSecond)s.copy(secondLocation=loc) else s.copy(location=loc));places=Load();query=""}){Text(loc.name)}
+                        TextButton(onClick={onChange(s.withWeatherLocation(choosingSecond,loc));places=Load();query=""}){Text(loc.name)}
                     }
                 }
+                HorizontalDivider()
+                ProjectLink(s.tr("Wetterdaten: Open-Meteo","Weather data: Open-Meteo"),"https://open-meteo.com/",s.language)
+                ProjectLink(s.tr("Ortsdaten: GeoNames (CC BY 4.0)","Location data: GeoNames (CC BY 4.0)"),"https://www.geonames.org/",s.language)
+                ProjectLink("CC BY 4.0","https://creativecommons.org/licenses/by/4.0/",s.language)
                 HorizontalDivider()
                 Row(verticalAlignment=Alignment.CenterVertically){
                     Text(s.tr("Pendlerwetter","Commute weather"),Modifier.weight(1f),fontWeight=FontWeight.SemiBold)
@@ -1053,8 +1121,7 @@ private fun SettingsScreen(
             if(section==SettingsSection.BITCOIN)Panel("Bitcoin",info=s.tr("Kraken: öffentlicher Kursabruf; kein Konto, kein Handel.","Kraken: public market data; no account or trading.")){
                 ChoiceRow(listOf("EUR" to "EUR","USD" to "USD"),s.currency){onChange(s.copy(currency=it))}
                 BitcoinPeriodPicker(s){onChange(s.copy(bitcoinPeriod=it))}
-
-
+                ProjectLink("Market Data: Kraken","https://www.kraken.com/",s.language)
             }
             if(section==SettingsSection.NEWS)Panel(s.tr("Nachrichtenquellen","News sources"),info=s.tr("RSS/Atom: HTTPS-Adresse und optional Schlagwörter eingeben. Mehrere Wörter durch Kommas trennen (ODER). Die maximale Artikelzahl gilt für jeden Feed einzeln.","Enter an HTTPS RSS/Atom URL and optional comma-separated keywords (OR). The maximum applies separately to each feed.")){
 
@@ -1100,7 +1167,7 @@ private fun SettingsScreen(
                 ListHeightControl(s,s.tr("Höhe der Nachrichtenliste","News list height"),s.newsListHeight){onChange(s.copy(newsListHeight=it))}
                 HorizontalDivider()
                 Text(s.tr("Abonnements importieren / exportieren","Import / export subscriptions"),fontWeight=FontWeight.SemiBold)
-                Text(s.tr("JSON und CSV enthalten Namen, URLs, Suchbegriffe, Ausschlussbegriffe und Artikelanzahl. Import ersetzt nach Bestätigung nur die bisherigen Nachrichtenquellen. Private Feed-Adressen geschützt aufbewahren. Änderungen vor Import/Export speichern.","JSON and CSV include names, URLs, keywords, exclusions and article limits. Confirm import to replace only existing news sources. Keep private feed URLs secure. Save changes before importing or exporting."),style=MaterialTheme.typography.bodySmall)
+                Text(s.tr("JSON und CSV enthalten Namen, URLs, Suchbegriffe, Ausschlussbegriffe und Artikelanzahl. Import ersetzt nach Bestätigung nur die bisherigen Nachrichtenquellen. Die Datei ist unverschlüsselt; private Feed-Adressen können Zugangsschlüssel enthalten. Änderungen vor Import/Export speichern.","JSON and CSV include names, URLs, keywords, exclusions and article limits. Confirm import to replace only existing news sources. The file is unencrypted; private feed URLs may contain access tokens. Save changes before importing or exporting."),style=MaterialTheme.typography.bodySmall)
                 ListBackupControls(s,BackupKind.NEWS,onExport,onImport,enabled=!pendingFeed)
             }
             if(section==SettingsSection.MAIL)Panel(s.tr("E-Mail-Konten (IMAP)","Email accounts (IMAP)"),info=s.tr(
@@ -1113,6 +1180,7 @@ private fun SettingsScreen(
             if(section==SettingsSection.ABOUT)Panel(s.tr("Über die App","About")){
                 Text("DailCo ${BuildConfig.VERSION_NAME}",style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold)
                 Text(s.tr(ABOUT_DESCRIPTION_DE,ABOUT_DESCRIPTION_EN))
+                PrivacyCard(s,onClearCache)
                 HorizontalDivider()
                 AppLicenseInfo(s)
                 HorizontalDivider()
@@ -1123,9 +1191,11 @@ private fun SettingsScreen(
                 ProjectLink(s.tr("Projektdokumentation","Project documentation"),projectDocumentation(s.language),s.language)
                 ProjectLink(s.tr("Versionshistorie (Changelog)","Version history (changelog)"),"$PROJECT_URL/blob/main/CHANGELOG.md",s.language)
                 ProjectLink(s.tr("Rückmeldungen und Fehlerberichte","Feedback and bug reports"),"$PROJECT_URL/issues",s.language)
-                Text(s.tr("Solange das Repository privat ist, benötigen die Links eine entsprechende GitHub-Zugriffsberechtigung. Bitte keine persönlichen Daten oder Zugangsdaten in Fehlermeldungen veröffentlichen.","While the repository is private, these links require appropriate GitHub access. Do not publish personal information or credentials in issue reports."),style=MaterialTheme.typography.bodySmall)
+                Text(s.tr("Bitte keine persönlichen Daten oder Zugangsdaten in Fehlermeldungen veröffentlichen.","Do not publish personal information or credentials in issue reports."),style=MaterialTheme.typography.bodySmall)
                 HorizontalDivider()
                 Text(s.tr("Versionsänderungen","Changelog"),fontWeight=FontWeight.SemiBold)
+                Text("0.9.4",fontWeight=FontWeight.SemiBold)
+                Text(s.tr("Datenschutz, geschützter lokaler Speicher, Cache-Verwaltung, Abrufstatistik, Wetterstandorte löschen und neue Einkaufsartikel direkt markieren.","Privacy, encrypted local storage, cache management, usage statistics, removing weather locations and marking new shopping items."))
                 Text("0.9.3",fontWeight=FontWeight.SemiBold)
                 Text(s.tr("Einkaufsmengen, Anlegen aus der Suche, Nacht-Wettersymbole, Nachrichten-Lesemodus, E-Mail-Lesestatus und Quellenangaben.","Shopping quantities, create from search, night weather icons, news reader, email read status and source attribution."))
                 Text("0.9.2",fontWeight=FontWeight.SemiBold)
@@ -1150,7 +1220,7 @@ private fun SettingsScreen(
                 HorizontalDivider()
                 Row(verticalAlignment=Alignment.CenterVertically){
                     Text(s.tr("Verschlüsselte Komplettsicherung","Encrypted full backup"),Modifier.weight(1f),fontWeight=FontWeight.SemiBold)
-                    InfoButton(s.tr("Komplettsicherung","Full backup"),s.tr("Enthält Einstellungen, Listen, Notizen und IMAP-Konten samt Passwörtern. AES-256-GCM; eigenes Sicherungspasswort erforderlich. E-Mails und externe Kalenderdaten werden nicht gesichert. Die bisherige JSON-Sicherung bleibt ohne Zugangsdaten.","Includes settings, lists, notes and IMAP accounts with passwords. AES-256-GCM; separate backup password required. Messages and external calendar data are excluded. Regular JSON backup remains credential-free."))
+                    InfoButton(s.tr("Komplettsicherung","Full backup"),s.tr("Enthält Einstellungen, Listen, Notizen und IMAP-Konten samt Passwörtern. AES-256-GCM; eigenes Sicherungspasswort erforderlich. E-Mails und externe Kalenderdaten werden nicht gesichert. Normale JSON-Dateien enthalten keine IMAP-Zugangsdaten oder privaten iCal-Links; RSS-Adressen können Zugriffsschlüssel enthalten.","Includes settings, lists, notes and IMAP accounts with passwords. AES-256-GCM; separate backup password required. Messages and external calendar data are excluded. Regular JSON excludes IMAP credentials and private iCal links; RSS URLs may contain access tokens."))
                 }
                 OutlinedButton(onClick={onExport(BackupKind.ALL,BackupFormat.ENCRYPTED)},modifier=Modifier.fillMaxWidth()){Text(s.tr("Komplettsicherung exportieren","Export full backup"))}
                 OutlinedButton(onClick={onImport(BackupKind.ALL,BackupFormat.ENCRYPTED)},modifier=Modifier.fillMaxWidth()){Text(s.tr("Komplettsicherung importieren","Import full backup"))}

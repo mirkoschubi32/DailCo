@@ -2,7 +2,16 @@
 
 [README](README.md) · [Deutsch](README.de.md) · [Build guide](BUILDING.md)
 
-This file records the development history of DailCo, consolidated from the original project README. Older entries describe the behaviour of those versions, not necessarily the current interface. Versions and features are not a statement that a public release is available.
+This file records the development history of DailCo, consolidated from the original project README. Older entries describe the behaviour of those versions, not necessarily the current interface.
+
+## 0.9.4
+
+- Local AES-256-GCM protection of settings, lists, notes, calendar/RSS subscription URLs and cached online responses, with keys managed by Android Keystore. Existing settings migrate on startup; legacy disposable plaintext caches are removed.
+- Privacy card under About with explanations and cache clearing, preserving configuration and usage counters; cache invalidation when subscriptions are removed or disabled.
+- Open-Meteo rolling local quotas at 90% of documented limits (540/4,500/9,000 units), conservative forecast weighting, persistent usage counters, short forecast reuse, and HTTP 429/503 backoff. Application-wide/shared-IP usage remains a provider question.
+- Explicit warning on unencrypted settings and RSS exports, consistent Kraken attribution, expanded bilingual privacy and AI-assisted development documentation.
+- Simplified local Open-Meteo request counts, independently removable weather locations, default opt-in marking of new shopping items, and project/market links moved to settings. Weather/commute attribution links and the Kraken source label remain in the expanded cards; collapsed cards show only their summary. The weather settings place search and remove buttons side by side, with search results separated from provider links.
+- Version code 14; unchanged backup schemas and Gradle dependencies. New quota/envelope and preference regression tests. Verify migration on a real Android install.
 
 ## 0.9.3
 
@@ -18,7 +27,7 @@ This file records the development history of DailCo, consolidated from the origi
 
 - Selected GNU GPL version 3 only (GPL-3.0-only) for the original DailCo project.
 - Added the full GPL licence to the repository and an offline-readable copy in About, plus links to the licence and the preliminary third-party dependency inventory.
-- Added the resolved runtime inventory and offline third-party notices; identified and added the Android Activation EDL/BSD text and original Jakarta Mail licence/notice. The updated APK, remaining attribution and corresponding-source checks and provider terms remain to be verified before public release.
+- Added the resolved runtime inventory and offline third-party notices; identified and added the Android Activation EDL/BSD text and original Jakarta Mail licence/notice. The updated APK, remaining attribution and corresponding-source checks and provider terms are part of release verification.
 - Version code 12; settings schema 10 unchanged. No functional-module changes. Rerun the 49 unit tests and the device checks before tagging.
 
 ## 0.9.1

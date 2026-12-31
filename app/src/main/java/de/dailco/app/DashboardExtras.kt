@@ -25,7 +25,7 @@ import kotlinx.coroutines.delay
 import java.util.UUID
 import java.util.Locale
 
-internal data class TileExpansion(val expanded:Boolean,val onChange:(Boolean)->Unit,val summary:String?=null,val language:String="de",val weatherSource:Boolean=false)
+internal data class TileExpansion(val expanded:Boolean,val onChange:(Boolean)->Unit,val summary:String?=null)
 internal val LocalTileExpansion=staticCompositionLocalOf<TileExpansion?>{null}
 
 internal fun colorToHex(c:Color):String {
@@ -47,7 +47,7 @@ internal fun DashboardTile(s:Settings,module:Module,onSave:(Settings)->Boolean,s
     }
     val expansion=TileExpansion(module !in s.collapsedModules,{expanded->
         onSave(s.copy(collapsedModules=if(expanded)s.collapsedModules-module else s.collapsedModules+module))
-    },summary,s.language,summary!=null&&module in setOf(Module.WEATHER,Module.COMMUTE))
+    },summary)
     MaterialTheme(colorScheme=colorScheme){
         CompositionLocalProvider(LocalTileExpansion provides expansion){content()}
     }

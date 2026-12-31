@@ -1,80 +1,107 @@
-# Privacy information / Datenschutzinformationen
+# Datenschutz / Privacy
 
-[README](README.md) · [Deutsch](README.de.md) · [Build guide](BUILDING.md)
+[Deutsch](#datenschutz--verständlich-erklärt) · [English](#privacy--in-plain-language) · [README](README.md) · [Build guide](BUILDING.md)
 
-**Technical documentation for the DailCo 0.9.3 development snapshot.** This describes the current implementation; it is not a completed legal privacy notice or a certification of security or compliance. Before public distribution, review the actual release build and complete any required publisher/contact information and applicable disclosures. The project licence is GPL-3.0-only; the 0.9.2 dependency review is documented; repeat release verification and resolve provider terms before publication. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+**DailCo 0.9.4.** Diese Beschreibung dokumentiert die Implementierung. Bei Releases sind die tatsächliche APK, Anbieterbedingungen und gegebenenfalls erforderliche Herausgeber-/Datenschutzangaben zu prüfen. Keine Sicherheits- oder Rechtszertifizierung.
 
-## 1. General design
+## Datenschutz – verständlich erklärt
 
-DailCo does not require a DailCo account or a Google account. The reviewed implementation has no integrated advertising, analytics or crash-reporting service and does not operate a DailCo server to relay user requests. The app combines data from the Android device and services selected or used by the app. External providers have their own practices and terms; local storage does not mean that all modules work offline or that external providers receive no data.
+DailCo ist so aufgebaut, dass du möglichst viele Funktionen ohne Registrierung und ohne Weitergabe persönlicher Daten nutzen kannst. Es gibt keinen DailCo-Server, keine integrierten Werbe-, Analyse- oder Absturzmeldedienste und keine Pflicht zur Anmeldung bei Google oder OpenAI. ChatGPT unterstützt die Entwicklung, ist aber nicht in der App eingebunden.
 
-## 2. Android permissions
+### Welche Informationen verlassen mein Smartphone?
 
-| Permission | Purpose |
+DailCo wendet sich direkt an die Anbieter, deren Online-Funktionen du nutzt. Diese erhalten technisch bedingt auch deine IP-Adresse und weitere Verbindungsdaten.
+
+| Funktion | Wohin und was wird übertragen? |
 | --- | --- |
-| `INTERNET` | Retrieve weather, market data, RSS/Atom feeds, HTTPS iCalendar sources and configured IMAP mail. |
-| `READ_CALENDAR` | Read appointments from selected Android system calendars, after the user grants access. |
+| Wetter | Open-Meteo erhält die eingegebenen Ortsnamen bei der Suche, die ausgewählten Koordinaten und benötigte Vorhersageparameter. DailCo greift nicht auf GPS zu. |
+| Pendlerwetter | Verwendet dieselbe Wetterabfrage für Standort 1. Fahrtdauer, Abfahrtszeiten und Wetterwünsche werden lokal ausgewertet. |
+| Bitcoin | Kraken erhält das öffentliche Handelspaar und die gewünschte Kursauflösung, keine Börsen-Anmeldung. Keine Handelsfunktion. |
+| Internetkalender | Der eingetragene Anbieter erhält die abonnierte HTTPS-Adresse, ggf. einschließlich eines Zugriffsschlüssels, um Kalendertermine abzurufen. |
+| Nachrichten | Die eingetragenen RSS-/Atom-Anbieter erhalten ihre Feed-Adresse. Beim Antippen eines Artikels wird dessen verlinkte HTTPS-Seite für eine temporäre Textvorschau abgerufen; ohne automatisches Laden von Bildern oder Skripten. Der Originalartikel kann im Browser geöffnet werden. |
+| E-Mail | Der gewählte IMAP-Server erhält deine Anmeldung über TLS sowie Anfragen für Posteingang und Textvorschau. Nur auf ausdrücklichen Tastendruck wird der Gelesen-/Ungelesen-Status geändert. |
+| Android-Systemkalender, Aufgaben, Einkauf und Notizen | Werden von DailCo lokal verarbeitet; kein Upload an einen DailCo-Server. Andere installierte Kalender- oder Cloud-Apps können eigene Synchronisationsfunktionen besitzen. |
 
-The current manifest does not request location/GPS, contacts or calendar write permissions. Weather coordinates are based on the manually chosen place. The add-appointment action opens an installed calendar editor; the other app handles actual creation. Android's system document picker is used for user-selected backup files. Android automatic app backup is disabled in the current manifest (`allowBackup=false`).
+DailCo zeigt externe Inhalte an; für diese Anbieter gelten ihre eigenen Bedingungen. Externe Browserlinks unterliegen dem Verhalten des Browsers und der Zielseite. DailCo verwendet HTTPS ohne automatische Weiterleitung auf HTTP; IMAP erfordert TLS mit Prüfung der Serveridentität. Es gibt keine geplanten regelmäßigen Hintergrundabfragen. Ein bereits begonnener Abruf kann nach Verlassen der App noch kurz weiterlaufen.
 
-## 3. Local data and storage
+### Wie schützt die App meine Daten?
 
-- **Settings and lists:** optional display name, language, theme, modules, selected weather places and coordinates, commute settings (including preferred weather types and temperature), list heights, calendar selections (including calendar account identifiers), feed configuration, refresh settings, tasks, shopping items, and notes are stored in the application's private Android preferences.
-- **Private calendar addresses:** configured iCalendar URLs may themselves contain bearer credentials/access tokens. They are stored in app-private settings, not separately encrypted by DailCo's IMAP credential mechanism in version 0.9.3. Treat them as secrets. A provider may revoke or regenerate a compromised link.
-- **Cached data:** previously retrieved weather, market, news or internet-calendar data can be retained in app-private preferences for offline display. The iCalendar cache contains the last valid calendar snapshot and may include private event data. It is not separately encrypted by DailCo in this version. Removing or changing an internet-calendar URL clears its corresponding cache when the settings change is saved; disabling a source is not equivalent to deleting all previously stored data.
-- **Mail credentials:** configured IMAP account metadata and passwords are stored separately and encrypted using AES-GCM with a key managed by Android Keystore. Messages are displayed in memory; DailCo does not keep a persistent archive of mailbox contents in its other data cache.
+1. Android schützt den privaten App-Speicher vor gewöhnlichen anderen Apps.
+2. DailCo verschlüsselt zusätzlich Einstellungen, Aufgaben, Einkaufslisten, Notizen, private Kalender- und RSS-Adressen sowie gespeicherte Online-Antworten mit **AES-256-GCM**. Dieser Standard schützt auch vor unbemerkten Veränderungen des verschlüsselten Inhalts. Die bereits verschlüsselten IMAP-Konten bleiben in einem separaten Speicher. Android Keystore verwaltet die jeweiligen Schlüssel; sie werden nicht in Sicherungen exportiert. Bei der täglichen Nutzung ist kein zusätzliches Passwort erforderlich.
+3. Für Gerätewechsel und Sicherungen gibt es die optionale passwortverschlüsselte Komplettsicherung. Sie verwendet einen aus deinem Passwort abgeleiteten Schlüssel und AES-256-GCM. Bewahre das Passwort sicher und getrennt auf.
 
-App-private storage restricts ordinary access by other apps on standard Android installations; it is not a guarantee against physical compromise, root access, insecure device configuration or a compromised operating system.
+Beim Update aus 0.9.3 werden die bisher lesbar im App-Speicher abgelegten Einstellungen in einen verschlüsselten Datensatz migriert. Der alte temporäre Online-Cache wird gelöscht, anschließend neu geladen. Das ist keine Garantie für physische Überschreibung alter Flash-Speicherblöcke. Bei einem Speicher- bzw. Schlüsselfehler wird die vorhandene Konfiguration nicht durch Standardeinstellungen ersetzt. Vor einem Update empfiehlt sich deshalb eine verschlüsselte vollständige Sicherung. Ein Downgrade auf ältere App-Versionen nach der Migration kann nicht auf das neue Speicherformat zugreifen.
 
-## 4. External services and transmitted data
+Verschlüsselung ist kein Schutz vor jeder denkbaren Kompromittierung. Während du die App nutzt, werden benötigte Daten im Arbeitsspeicher entschlüsselt. Ein kompromittiertes oder gerootetes Gerät, ein entsperrtes Smartphone, Screenshots oder separat exportierte Dateien können weiterhin ein Risiko darstellen.
 
-| Service | When used / data sent |
+### Sicherungen und eigene Kontrolle
+
+| Sicherungsart | Inhalt |
 | --- | --- |
-| [Open-Meteo](https://open-meteo.com/) ([terms and privacy](https://open-meteo.com/en/terms)) | Place-search query or selected coordinates, forecast parameters and technical connection data. Geocoding uses GeoNames location data (CC BY 4.0) via Open-Meteo. Weather data are attributed to Open-Meteo under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The hosted free API is intended for non-commercial use and is subject to rate limits; provider suitability for public distribution is still to be confirmed. |
-| [Kraken](https://www.kraken.com/) | Public Bitcoin market-data requests, including selected currency pair and candle interval, plus technical connection data. No exchange login or transaction functionality. The initial default configuration can request this public data when opened; disable the module if not needed. |
-| User-selected iCalendar provider | The configured HTTPS subscription URL, potentially including an access token, and technical connection data. No separate DailCo calendar account is needed. |
-| User-selected RSS/Atom websites | The configured feed URL (which may contain private parameters) and technical connection data. Feed filter terms are processed in the app. On tapping an article, the app requests its linked web page (HTTPS, including permitted redirects) and attempts a temporary text-only preview. No page is fetched for the reader until the user taps an article. The remote site receives the URL and connection metadata. Reader content is not persistently cached; scripts and images are not loaded. Access-gated and unsupported pages fall back to the browser. |
-| User-selected IMAP mail server | Account login details sent directly over the TLS-protected connection to the configured server, along with IMAP requests for inbox headers and selected text previews. The read/unread flag is changed only when the user explicitly taps the status icon; no messages are moved, deleted or sent. |
-| Android Calendar Provider | Read access to selected calendar entries on the device; DailCo does not upload those system-calendar entries to its own server. Independently installed calendar/sync apps may have their own networking behaviour. |
+| Normale Einstellungen (JSON) | Einstellungen, Listen, Notizen, Orts- und Quelleninformationen. Ohne IMAP-Zugänge oder private iCal-Adressen; kann private RSS-URLs enthalten. Nicht passwortverschlüsselt. |
+| Separate Listen und Nachrichtenquellen (CSV/JSON) | Gewählte Liste bzw. Quellen mit Namen, URLs und Filtern. Nicht passwortverschlüsselt. RSS-Adressen können Zugriffsschlüssel enthalten. |
+| Verschlüsselte Komplettsicherung (.dailco) | Einstellungen, private Kalender- und RSS-Adressen, Listen, Notizen und IMAP-Konten samt Zugangsdaten. Passwort erforderlich (mindestens 12 Zeichen). Keine abgerufenen E-Mails, Systemkalendertermine oder Online-Caches. |
 
-External servers may receive IP addresses and other connection metadata. DailCo's HTTPS requests use an app-identifying User-Agent and reject HTTP downgrade redirects. IMAP connections require TLS and server identity verification; previews do not render remote images or attachments via an embedded browser. Opening the original article or other source in a separate browser is subject to that browser's and destination site's behaviour.
+Die App weist beim unverschlüsselten Export von Einstellungen oder Nachrichtenquellen auf mögliche vertrauliche Daten hin. Speichere Sicherungsdateien außerhalb des Git-Repositories und teile sie nicht öffentlich. Wenn du einen Cloud-Speicher als Exportziel auswählst, kann dessen Anbieter die Datei unabhängig von DailCo übertragen.
 
-Network-backed modules refresh when relevant, including on opening the app, manual refresh and configured refresh intervals in the foreground. There is no scheduled periodic background refresh in this version; a request already in progress may finish or time out after the app leaves the foreground. Disable modules and remove sources that are not needed. Availability and responses outside DailCo's control depend on providers.
+Unter **Einstellungen → Über die App → Datenschutz → Zwischenspeicher löschen** kannst du gespeicherte Wetterdaten, Kurse, RSS-Antworten und Internetkalendertermine entfernen. Das hilft bei veralteten oder fehlerhaften Daten, entfernt nicht mehr benötigte Einträge und gibt Speicherplatz frei. Regelmäßiges Löschen ist nicht erforderlich. Einstellungen, Konten, Adressen, persönliche Listen, Notizen und Systemkalender bleiben erhalten. Bis zum Verlassen der Einstellungen pausiert DailCo die betroffenen Abrufe. Danach werden aktive Quellen neu geladen und belegen wieder Speicherplatz; ohne Internet fehlt der Cache bis zum nächsten erfolgreichen Abruf. Entfernte oder deaktivierte Internetkalender, entfernte RSS-Quellen und nicht mehr konfigurierte Wetterstandorte werden aus dem Cache bereinigt; laufende frühere Abrufe werden beim Speichern invalidiert. Die Löschung setzt die Wetter-Abrufstatistik nicht zurück.
 
-## 5. Backup files and user control
+Du kannst Module abschalten, Quellen entfernen, die Android-Kalenderberechtigung entziehen oder nach geeigneter Datensicherung App-Daten löschen/deinstallieren. Gesonderte Exportdateien und Daten auf den Servern der Anbieter musst du separat verwalten.
 
-| Backup type | Contents and precautions |
+### Wetterdienst – Limits und Statistik
+
+Open-Meteo bietet die kostenlose gehostete API unter Bedingungen für nicht kommerzielle Nutzung an. Wetterdaten unter [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) werden in DailCo aufbereitet und mit Quellen-/Lizenzlink dargestellt; Ortsdaten stammen von GeoNames.
+
+| Zeitraum | Anbieterlimit | Lokale Grenze DailCo (90 %) |
+| --- | ---: | ---: |
+| 60 Sekunden | 600 | 540 |
+| 60 Minuten | 5.000 | 4.500 |
+| 24 Stunden | 10.000 | 9.000 |
+
+Eine Wetterabfrage mit den derzeit 13 Variableneinträgen reserviert vorsorglich zwei Einheiten. Eine Ortssuche reserviert eine Einheit. Vor dem Netzwerkzugriff wird die Reservierung lokal gespeichert, auch fehlgeschlagene Versuche zählen. Gleichartige erfolgreiche Wetterabfragen innerhalb von 60 Sekunden können aus dem Cache beantwortet werden. HTTP 429/503 führen zu einer Pause von mindestens 15/5 Minuten, bei längerer gültiger Retry-After-Angabe entsprechend länger. Bei Überschreitung der lokalen Grenze wird nicht abgefragt; vorhandene Cache-Daten können angezeigt werden.
+
+In **Einstellungen → Aktualisierung** siehst du nur die Zahl versuchter HTTP-Anfragen im gleitenden Minuten-, Stunden- und 24-Stunden-Fenster. Abgelaufene Einträge fallen automatisch aus den Zählern. Sie bleiben beim Neustart und der Cache-Löschung erhalten; Gerätezeit und lokale App-Daten liegen unter Kontrolle des Geräts. Die Statistik bleibt auf dem Gerät; reservierte Einheiten werden intern konservativ geschätzt und sind keine serverseitigen Verbrauchsdaten. Open-Meteo kann Anfragen anders gewichten und begrenzt zusätzlich nach IP und Anwendung. Die lokale Grenze ist keine Garantie für den gemeinsamen Verbrauch aller Nutzer. Die Auslegung gemeinsamer IP- und App-Grenzen ist mit dem Anbieter zu klären. Siehe [Nutzungsbedingungen](https://open-meteo.com/en/terms) und [Preise](https://open-meteo.com/en/pricing).
+
+## Privacy – in plain language
+
+DailCo is designed to provide useful daily information without unnecessary personal-data collection. No DailCo/Google/OpenAI account is required, no integrated advertising, analytics or crash reporting, and no DailCo relay server. ChatGPT assists development; it is not integrated into the running application.
+
+### What leaves my device?
+
+| Function | Direct recipient and data |
 | --- | --- |
-| Normal settings JSON | User settings, lists and notes, possibly personal location and calendar-selection metadata and configured RSS URLs; excludes IMAP accounts/passwords and private iCalendar subscription addresses. Not password-encrypted. A normal import preserves existing IMAP credentials and private subscriptions on the same device. |
-| Separate JSON / CSV list backups | The selected shopping or task list and, depending on format, relevant list settings. Not password-encrypted; protect exported data. |
-| News sources JSON/CSV | Configured RSS/Atom source names, URLs, keywords, exclude filters and article limits. No downloaded articles or unrelated settings. Not password-encrypted; feed URLs may contain private access parameters. |
-| Password-encrypted complete backup (`.dailco`) | Includes settings, lists, notes, configured private iCalendar URLs and IMAP account credentials. Uses authenticated AES-256-GCM encryption with a random salt/IV and PBKDF2-HMAC-SHA256 (600,000 iterations). The user must choose a strong backup password (minimum 12 characters). The password is not recoverable by the app. |
+| Weather and place search | Open-Meteo receives place search terms, selected coordinates and forecast parameters. No GPS permission. Commute times, duration and preferences are evaluated locally using the same first-location forecast. |
+| Bitcoin | Kraken receives the public market pair and candle interval; no exchange login or trading. |
+| Internet calendars | The selected HTTPS calendar subscription URL, potentially containing an access token, goes to its provider. |
+| RSS/news | Configured feed URLs go to their providers. Tapping an article retrieves its linked HTTPS page for a temporary text-only preview, without automatically loading images or executing scripts. The original article can be opened in an external browser. |
+| Email | Configured IMAP login over TLS and inbox/text-preview requests go directly to the configured mail server. Only explicit user action changes read/unread flags. |
+| System calendars and local lists | Android calendars, notes, tasks and shopping lists are processed locally; DailCo does not upload them to its own server. Other installed sync apps may operate independently. |
 
-External appointment snapshots, system calendar entries, actual emails and Android permissions are not copied as backup data. Export files are written to the location selected by the user through Android's document system. If a cloud provider is selected as the destination, the file can be transferred by that provider independently of DailCo. Never publish personal backup files in a Git repository, including unencrypted JSON/CSV and encrypted backups.
+Providers also see IP addresses and other connection data. External sites and browser links are subject to their own practices. HTTPS requests reject HTTP downgrade redirects; IMAP requires TLS with server identity verification. No scheduled periodic background polling; a request already in progress may finish after leaving the foreground.
 
-Users can edit or remove configured data in the app, revoke calendar access in Android settings, and clear application data or uninstall the app to remove local application data (subject to normal Android and storage behaviour). Separately exported backup files and data held by external services must be managed separately. Make an appropriate backup before clearing data or uninstalling.
+### How are data protected?
 
-## 6. Before public release
+Android isolates the private app storage. DailCo additionally protects settings (including notes, lists and private calendar/RSS addresses), cached online responses and separately stored IMAP accounts using AES-256-GCM. Android Keystore manages the device-bound keys; no additional password is required for daily use. Authenticated encryption helps detect changes to stored encrypted data. Data is readable in memory while needed. Encryption is not a guarantee against a compromised/rooted or unlocked device, screenshots or separately exported files.
 
-Project contact: **dailco.project@mail.de**. Do not send secrets or personal message contents.
+On upgrade from 0.9.3, the old settings are migrated into the encrypted envelope, while the disposable legacy online cache is deleted and subsequently refreshed. This is not a guarantee of physical erasure of old flash-storage blocks. If protected configuration cannot be read, the app must not replace it with defaults. Make a separate encrypted full backup before updating; older app versions cannot read the migrated local settings.
 
-- Recheck permissions, data flows and storage against the actual signed release, including dependency and credential handling review.
-- Evaluate protecting sensitive internet-calendar URL and cache storage more strongly; do not describe all app data as encrypted.
-- Confirm third-party API usage conditions, attribution (including in-app attribution where required), rate limits and data terms; separate Open-Meteo's data licence from access to its hosted API.
-- Finalise the required publisher information, privacy contact and any applicable public-distribution notices. Establish a private channel for reporting security issues; do not post passwords, private URLs/tokens or personal backups in public issue reports.
+Unencrypted ordinary settings JSON includes settings, local lists, notes and source/location information; not IMAP credentials or private iCal addresses, but RSS URLs may contain tokens. Separate list/feed JSON and CSV files are also unencrypted. The app warns before exporting settings or feed lists. The optional encrypted complete backup (.dailco) includes private subscriptions and IMAP credentials and uses AES-256-GCM and PBKDF2-HMAC-SHA256 with 600,000 iterations, random salt/IV and your own password (minimum 12 characters). It does not contain downloaded emails, system-calendar events or online caches. Never share backups publicly; a cloud destination can transfer files independently.
 
-## Deutsch – Zusammenfassung
+**Settings → About → Privacy → Clear cache** removes saved weather, market, RSS and internet-calendar responses without deleting settings, accounts, lists, notes or Android system calendar events. It helps troubleshoot stale or faulty data, removes unused content and reclaims storage; clearing regularly is unnecessary. Retrieves pause until leaving settings, when active sources reload and occupy storage again; offline data is unavailable until a successful request. Removed or disabled calendar sources, removed RSS sources and weather locations no longer configured are purged; earlier in-flight cache writers are invalidated. This does not reset weather usage statistics. Users can disable modules, remove sources, revoke Android calendar access and clear app data/uninstall after making appropriate backups. Separately exported files and provider-held data require separate management.
 
-DailCo benötigt weder ein DailCo- noch ein Google-Konto. Die geprüfte Implementierung enthält keine Werbe-, Analyse- oder Absturzmeldeintegration und nutzt keinen eigenen Vermittlungsserver für Datenabfragen. Aufgaben, Einkaufsliste, Notizen und Einstellungen werden lokal gespeichert. Die Android-Berechtigungen umfassen Internetzugriff und die lesende Kalenderberechtigung, nicht GPS, Kontakte oder schreibenden Kalenderzugriff.
+### Weather usage
 
-Aktive Online-Module stellen direkte Abfragen an Open-Meteo (Ortssuche und Wetterkoordinaten), Kraken (öffentliche Bitcoin-Marktdaten), die eingetragenen Internetkalender und RSS-Quellen sowie an die konfigurierten IMAP-Server (Anmeldedaten über TLS). Die Anbieter können dabei IP-Adressen und weitere Verbindungsdaten erhalten; ihre eigenen Bedingungen gelten. Links, einschließlich der optionalen GitHub-Projektlinks, können einen externen Browser öffnen. DailCo führt keine geplanten Hintergrundabrufe durch; ein bereits gestarteter Abruf kann nach Verlassen der App noch kurz weiterlaufen.
+The free hosted Open-Meteo API is intended for non-commercial use; weather data are [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) and attributed with a licence link. GeoNames supplies location data via Open-Meteo. DailCo implements a local 90% safety margin for rolling 60-second, 60-minute and 24-hour windows: 540, 4,500 and 9,000 units. The current forecast (13 variable entries) reserves two units conservatively; place search reserves one. Attempts are recorded before network access, including failures. A successful identical forecast may be reused within 60 seconds. HTTP 429/503 trigger at least 15/5 minutes of backoff respectively, or longer if indicated by Retry-After. Requests stop when the local budget is exhausted; cached values may still be shown.
 
-Beim Antippen eines Nachrichtenartikels wird seine verlinkte HTTPS-Seite für eine temporäre Textvorschau abgerufen, ohne Bilder, Skripte oder dauerhaften Leser-Cache. Der Originalartikel bleibt im externen Browser zugänglich. Der IMAP-Lesestatus wird ausschließlich bei ausdrücklichem Antippen des Statussymbols auf dem Server geändert; keine Nachrichten werden verschoben, gelöscht oder versendet. Projektkontakt: dailco.project@mail.de.
+**Settings → Refresh** shows only attempted HTTP requests. Weighted units are used internally. Usage statistics remain on the device and are not transmitted to third parties. Entries expire automatically; counters and server pauses survive restart and clearing the cache. They depend on device time and local app data. They are conservative local estimates, not provider-measured usage. Actual weighting may differ, and the provider applies limits by IP/application as well. This does not enforce a collective limit across installations. Clarify shared IP/application limits with the provider. See [terms](https://open-meteo.com/en/terms) and [pricing](https://open-meteo.com/en/pricing).
 
-IMAP-Kontodaten werden getrennt mit AES-GCM und Android Keystore geschützt. Private Kalender-URLs können Zugangstoken enthalten; sie werden in appinternen Einstellungen gespeichert, Kalenderinhalte können im letzten gültigen iCal-Cache lokal verbleiben. Beides ist in 0.9.3 nicht zusätzlich durch DailCo verschlüsselt. Appinterner Speicher ist nicht mit einer vollständigen Verschlüsselung sämtlicher Daten gleichzusetzen. Private Adressen nur vertrauenswürdigen Quellen entnehmen und nicht weitergeben.
+## Technical details / Technische Angaben
 
-Separate JSON-/CSV-Sicherungen der Nachrichtenquellen enthalten Namen, URLs, Suchbegriffe, Ausschlussfilter und Artikelanzahl, keine abgerufenen Artikel. Private URLs schützen. Normale JSON-/CSV-Sicherungen sind nicht passwortverschlüsselt und können persönliche Daten, Ortsdaten, Kalenderzuordnungen und bei Einstellungssicherungen RSS-Adressen enthalten. Sie enthalten keine IMAP-Zugangsdaten oder privaten iCal-Abonnementadressen. Die optionale vollständige `.dailco`-Sicherung enthält auch diese Zugangsdaten und verwendet AES-256-GCM sowie PBKDF2-HMAC-SHA256. Das Sicherungspasswort muss getrennt und sicher verwahrt werden; die App kann es nicht wiederherstellen. E-Mail-Inhalte, externe Kalendertermine und Android-Berechtigungen werden nicht als Sicherungsdaten exportiert. Bei Auswahl eines Cloud-Speicherziels kann der betreffende Anbieter Sicherungsdateien unabhängig von DailCo übertragen.
+- Android permissions: `INTERNET` and `READ_CALENDAR` (user grant required). No location/GPS, contact or calendar write permission requested in the source manifest. Add-event opens the installed calendar editor. System document picker used for file export/import.
+- Manifest: `allowBackup=false`, `usesCleartextTraffic=false`. Android platform/device behavior can vary; exported files are independent of these settings.
+- Local protected settings and cache: distinct AndroidKeyStore keys, AES-256-GCM, random IV, purpose-bound authenticated envelope. IMAP accounts use their own existing AES-GCM/Keystore storage. Keys are not included in exported files. Cached online payloads are encrypted; cache lookup identifiers/timestamps and quota times/units are app-private metadata, not encrypted content.
+- Local data files and backup schema: settings schema 11; no new export schema or Gradle dependencies. IMAP previews and article-reader text are transient; no persistent archive of mailbox contents.
+- Kraken: the described market-data display was confirmed by the provider; “Market Data: Kraken” attribution; no raw feed, API, export or download is offered. No Kraken logo or implied endorsement. [EEA terms](https://www.kraken.com/legal/eea-terms).
+- For releases: verify the actual build, migration on Android, source and cache deletion, permissions, dependencies, requests and provider conditions; complete applicable publisher/contact and privacy disclosures.
 
-App-Einstellungen, Quellen und lokale Daten lassen sich in der App bearbeiten bzw. entfernen; Kalenderzugriff kann in Android entzogen werden. App-Daten löschen oder deinstallieren kann lokale Daten entfernen. Separat exportierte Dateien und Daten auf den Servern der Anbieter müssen unabhängig davon verwaltet werden. Vor Löschung oder Gerätewechsel eine geeignete Sicherung anlegen.
-
-Diese Datei ist eine technische Datenschutzdokumentation des Entwicklungsstands 0.9.3, keine abschließend geprüfte Datenschutzerklärung. Vor öffentlicher Verteilung sind unter anderem die Prüfung der tatsächlichen Release-Version, die Anbieterbedingungen, gegebenenfalls erforderliche Herausgeber-/Kontaktangaben und die stärkere Absicherung privater Kalenderdaten zu klären.
+**Projektkontakt / Project contact:** dailco.project@mail.de. Bitte keine privaten URLs, Zugangsdaten, personenbezogenen Protokolle oder Sicherungen versenden. Do not send private URLs, credentials, personal logs or backups.

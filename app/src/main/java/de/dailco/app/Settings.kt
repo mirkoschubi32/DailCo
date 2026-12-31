@@ -168,11 +168,16 @@ data class Settings(
     val allowedCommuteWeather:Set<CommuteWeather> = DEFAULT_COMMUTE_WEATHER,
     val commuteMinTemp:Int = DEFAULT_COMMUTE_MIN_TEMP,
     val newsListHeight:Int = DEFAULT_LIST_HEIGHT,
-    val mailListHeight:Int = DEFAULT_LIST_HEIGHT
+    val mailListHeight:Int = DEFAULT_LIST_HEIGHT,
+    val shoppingMarkNewItems:Boolean = true
 ) {
     // Keep the retired module ID for compatibility with older backup files, but never render it.
     val dashboardModules get()=modules.filter{it.module!=Module.WASTE}
     val selectedAndroidCalendars get()=(calendars+wasteCalendars).distinct()
+    internal fun newShoppingItem(title:String="",category:String="") =
+        ShoppingItem(java.util.UUID.randomUUID().toString(),title,shoppingMarkNewItems,category.takeIf{it in shoppingCategories}.orEmpty())
+    fun withWeatherLocation(second:Boolean, value:Location?) =
+        if(second)copy(secondLocation=value) else copy(location=value)
     fun withAndroidCalendars(keys:List<CalendarKey>)=copy(calendars=keys.distinct(),wasteCalendars=emptyList(),separateWaste=false)
     fun json(): JSONObject = JSONObject().apply {
         put("format", "DailCo-settings"); put("schema", 11)
@@ -201,6 +206,7 @@ data class Settings(
         put("commuteMode",commuteMode.name)
         put("newsNewestFirst",newsNewestFirst)
         put("todoAutoScroll",todoAutoScroll);put("shoppingAutoScroll",shoppingAutoScroll);put("shoppingListHeight",shoppingListHeight)
+        put("shoppingMarkNewItems",shoppingMarkNewItems)
         put("calendarSubscriptions",JSONArray(calendarSubscriptions.map{JSONObject().put("id",it.id).put("name",it.name).put("url",it.url).put("color",it.color).put("enabled",it.enabled)}))
         put("allowedCommuteWeather",JSONArray(allowedCommuteWeather.map{it.name}.sorted()))
         put("commuteMinTemp",commuteMinTemp);put("newsListHeight",newsListHeight);put("mailListHeight",mailListHeight)
@@ -335,7 +341,8 @@ data class Settings(
                 if(schema<8)false else j.getBoolean("newsNewestFirst"),
                 if(schema<9)false else j.getBoolean("todoAutoScroll"),
                 if(schema<9)false else j.getBoolean("shoppingAutoScroll"),height,subscriptions,
-                allowedWeather,minTemp,newsHeight,mailHeight)
+                allowedWeather,minTemp,newsHeight,mailHeight,
+                if(schema>=11&&j.has("shoppingMarkNewItems"))j.getBoolean("shoppingMarkNewItems") else true)
         }
     }
 }
@@ -348,10 +355,30 @@ fun validHttps(s: String): Boolean = try {
 
 class SettingsStore(context: Context) {
     private val pref = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
-    fun read(): Settings = try {
-        pref.getString("data", null)?.let { Settings.decode(it) } ?: Settings()
-    } catch (_: Exception) { Settings() }
-    fun write(s: Settings) {
-        check(pref.edit().putString("data", s.json().toString()).commit()) { "Einstellungen konnten nicht gespeichert werden" }
+    private val crypto = LocalCrypto("de.dailco.app.settings.v1")
+
+    // Migrate atomically in the same preference file. Decode before removing legacy data.
+    // Fail closed on missing key, corruption or failed write; never replace it with defaults.
+    fun read(): Settings = synchronized(lock) {
+        val encrypted = pref.getString("encrypted_v1", null)
+        if (encrypted != null) {
+            val settings = Settings.decode(crypto.open(encrypted, "settings"))
+            if (pref.contains("data")) check(pref.edit().remove("data").commit())
+            settings
+        } else {
+            val legacy = pref.getString("data", null)
+            if (legacy == null) Settings()
+            else Settings.decode(legacy).also { write(it) }
+        }
     }
+    fun write(s: Settings) = synchronized(lock) {
+        val existing = pref.getString("encrypted_v1", null)
+        // Do not overwrite an existing unreadable envelope.
+        if (existing != null) crypto.open(existing, "settings")
+        val encrypted = crypto.seal(s.json().toString(), "settings", create = existing == null)
+        check(pref.edit().putString("encrypted_v1", encrypted).remove("data").commit()) {
+            "Einstellungen konnten nicht sicher gespeichert werden / Could not securely save settings"
+        }
+    }
+    private companion object { val lock = Any() }
 }

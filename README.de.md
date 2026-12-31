@@ -2,21 +2,21 @@
 
 **Der Alltag im Überblick – in einem Android-Dashboard.**
 
-[English](README.md) · [Versionshistorie](CHANGELOG.md) · [Build-Anleitung](BUILDING.md) · [Datenschutz](PRIVACY.md)
+[English](README.md) · [Versionshistorie](CHANGELOG.md) · [Build-Anleitung](BUILDING.md) · [Datenschutz](PRIVACY.md) · [KI-gestützte Entwicklung](#ki-gestützte-entwicklung-mit-chatgpt)
 
 DailCo ist eine native Android-Anwendung, die häufig benötigte Informationen und Werkzeuge zur persönlichen Organisation in einem individuell konfigurierbaren Dashboard vereint. Ziel des Projekts ist es, den Alltag mit möglichst wenigen Bedienungsschritten übersichtlich zu gestalten und persönliche Daten nach Möglichkeit auf dem Gerät zu halten.
 
-**Aktuelle Entwicklungsversion:** 0.9.3 · **Android:** ab 8.0 (API 26) · **Sprachen:** Deutsch und Englisch
+**Aktuelle Entwicklungsversion:** 0.9.4 · **Android:** ab 8.0 (API 26) · **Sprachen:** Deutsch und Englisch
 
 ## Funktionsumfang
 
 | Modul | Funktionen |
 | --- | --- |
-| Wetter | Aktuelles Wetter, Sonnenaufgang und Sonnenuntergang, 36-Stunden-Verlauf und Sieben-Tage-Übersicht; optional zweiter Standort. |
+| Wetter | Aktuelles Wetter, Sonnenaufgang und Sonnenuntergang, 36-Stunden-Verlauf und Sieben-Tage-Übersicht; optional zweiter Standort; beide Standorte einzeln löschbar. |
 | Pendlerwetter | Wetter und Niederschlagsinformationen für individuell eingestellte Abfahrtszeiten und Fahrtdauern; Smiley nach selbst gewählten Wetterarten und Mindesttemperatur. |
 | Kalender | Ausgewählte Android-Systemkalender und HTTPS-iCalendar-Abonnements in einer gemeinsamen Übersicht. |
 | To-do-Liste | Lokale Aufgaben, Erledigt-Status, Bearbeiten, Suche und Rückgängig-Funktion beim Löschen. |
-| Einkaufsliste | Kategorien, Mengen, Prioritäten, Sortierung, Suche und einstellbare Listenhöhe. |
+| Einkaufsliste | Kategorien, Mengen, Prioritäten, wahlweise direktes Markieren neuer Artikel (standardmäßig aktiviert), Sortierung, Suche und einstellbare Listenhöhe. |
 | Notizen | Lokal gespeicherte, bearbeitbare Notizen mit Suche. |
 | E-Mail | Übersicht eingerichteter IMAP-Posteingänge, explizite Änderung des Gelesen-/Ungelesen-Status, ungelesene Nachrichten soweit verfügbar und Textvorschau; einstellbare, separat scrollbare Listenhöhe. |
 | Nachrichten | Individuelle RSS-/Atom-Quellen mit Textlesemodus und stets verfügbarem Browserlink, Filtern, Sortierung, einstellbarer Listenhöhe und separatem CSV-/JSON-Import und -Export. |
@@ -34,19 +34,33 @@ DailCo ist eine native Android-Anwendung, die häufig benötigte Informationen u
 
 ## Datenschutz
 
-DailCo benötigt weder ein eigenes Benutzerkonto noch ein Google-Konto. Die aktuelle Implementierung enthält keine Werbe- oder Analyseintegrationen. Aufgaben, Notizen, Einstellungen und unterstützte zwischengespeicherte Daten werden auf dem Gerät gespeichert. Netzwerkabfragen erfolgen direkt bei den eingerichteten Anbietern, ohne einen vermittelnden DailCo-Server.
+DailCo soll deinen Alltag erleichtern, ohne unnötig persönliche Daten zu sammeln. Deshalb gibt es kein DailCo- oder Google-Konto, keine integrierte Werbung oder Analyse und keinen DailCo-Server. Du entscheidest, welche Module und Quellen du verwendest.
 
-Externe Dienste erhalten die für ihre Abfragen benötigten Daten. Wetterabfragen enthalten beispielsweise die ausgewählten Standortkoordinaten, E-Mail-Abfragen authentifizieren sich unmittelbar beim eingestellten Server. Private Kalender-URLs können Zugangstoken enthalten. Einzelheiten zu Speicherort, Berechtigungen, Sicherungen und Grenzen stehen in den [technischen Datenschutzinformationen](PRIVACY.md).
+| Wenn du Folgendes nutzt | Diese Daten werden direkt an den jeweiligen Dienst gesendet |
+| --- | --- |
+| Wetter und Ortssuche | Ortsname bzw. ausgewählte Koordinaten und Wetterparameter (kein GPS-Zugriff) an Open-Meteo |
+| Bitcoin | Öffentliches Handelspaar und gewünschte Kursauflösung an Kraken |
+| Internetkalender | Eingetragene Kalenderadresse, ggf. mit Zugriffsschlüssel, an den Kalenderanbieter |
+| Nachrichten | RSS-/Atom-Adresse und beim Antippen die Artikeladresse |
+| E-Mail | IMAP-Anmeldung und Abfragen an den von dir eingestellten Mailserver |
+
+Die Anbieter erhalten technisch bedingt auch IP-Adresse und Verbindungsdaten. Aufgaben, Notizen, Einkaufslisten und Systemkalender werden von DailCo nicht an einen eigenen Server übertragen. Du kannst unbenötigte Online-Module deaktivieren.
+
+**Wie deine Daten geschützt werden:** Android schottet den App-Speicher ab. Zusätzlich verschlüsselt DailCo ab 0.9.4 Einstellungen (einschließlich Listen, Notizen, privater Kalender- und RSS-Adressen), IMAP-Zugänge und gespeicherte Online-Antworten mit AES-256-GCM. Android Keystore verwaltet die Schlüssel; kein separates Passwort für die tägliche Nutzung. Die Daten sind während der Nutzung lesbar. Normale JSON-/CSV-Dateien sind unverschlüsselt, die optionale verschlüsselte Komplettsicherung verwendet dein eigenes Passwort.
+
+Unter **Einstellungen → Über die App → Datenschutz** findest du die Erläuterungen und kannst den Zwischenspeicher bei veralteten Daten, zur Speicherbereinigung oder zur Entfernung älterer Inhalte löschen, ohne Einstellungen oder Listen zu verlieren. Aktive Quellen werden anschließend neu geladen und belegen wieder Speicherplatz; regelmäßiges Löschen ist nicht erforderlich. Die [ausführlichen Datenschutzinformationen](PRIVACY.md) beschreiben auch die Grenzen der Verschlüsselung.
 
 ## Datenquellen
 
 - Wetter und Ortssuche: [Open-Meteo](https://open-meteo.com/) (Wetterdaten unter [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/); Darstellung und Auswertung für das Dashboard werden von DailCo aufbereitet).
 - Ortsdaten für die Ortssuche: [GeoNames](https://www.geonames.org/) ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)), über Open-Meteo.
-- Bitcoin-Kursinformationen: [Kraken](https://www.kraken.com/) – öffentliche Marktdaten.
+- Bitcoin-Kursinformationen: [Kraken](https://www.kraken.com/) – öffentliche Marktdaten („Market Data: Kraken“).
 - Kalender: Android-Kalenderanbieter und individuell eingetragene HTTPS-iCalendar-Adressen.
 - Nachrichten und E-Mail: die vom Nutzer ausgewählten RSS-/Atom- und IMAP-Dienste.
 
 Für externe Dienste gelten die jeweiligen Nutzungsbedingungen, Datenschutzbestimmungen, Verfügbarkeit und Abfragelimits. Open-Meteos kostenlose gehostete API ist für nichtkommerzielle Nutzung vorgesehen. Die Datenlizenz und die Nutzungsbedingungen des gehosteten Dienstes sind zu unterscheiden. Siehe [Nutzungsbedingungen](https://open-meteo.com/en/terms) und [Lizenzinformationen](https://open-meteo.com/en/license).
+
+DailCo verwendet einen lokalen Sicherheitsabstand von 10 %: maximal 540 Einheiten pro Minute, 4.500 pro Stunde und 9.000 in 24 Stunden. Eine Wetteranfrage wird vorsorglich mit zwei Einheiten, eine Ortssuche mit einer Einheit gezählt; die Statistik in den Einstellungen zeigt ausschließlich die Anzahl versuchter HTTP-Abfragen. Die gewichteten Einheiten dienen nur der internen Begrenzung; die Statistik wird nicht an Dritte übertragen. Die gleitenden Zeitfenster laufen auch nach einem Neustart automatisch ab. Bei HTTP 429/503 legt DailCo eine Abrufpause ein. Die tatsächliche serverseitige Gewichtung kann abweichen; Grenzen gelten laut Anbieter auch pro IP und Anwendung. Die lokalen Zähler koordinieren nicht die Abfragen aller Installationen. Die Anwendung gemeinsamer IP- und App-Limits ist mit dem Anbieter zu klären. Die Kraken-Anzeige folgt der vom Anbieter für das beschriebene Projekt bestätigten Nutzung; Rohdaten werden nicht als eigener Feed oder Download weitergegeben.
 
 Projektkontakt: **dailco.project@mail.de**. Bitte keine Zugangsdaten oder persönlichen Sicherungen senden.
 
@@ -54,16 +68,22 @@ Projektkontakt: **dailco.project@mail.de**. Bitte keine Zugangsdaten oder persö
 
 DailCo wird mit Kotlin, Jetpack Compose und Gradle entwickelt. Die [Build-Anleitung](BUILDING.md) enthält Hinweise zur Kompilierung in Android Studio und per Kommandozeile, zu Tests und zur APK-Signatur.
 
-Das Projekt befindet sich noch in der Entwicklung vor Version 1.0. Öffentliche APK-Veröffentlichungen und eine Aufnahme in F-Droid sind vorgesehen, werden aber noch nicht als verfügbar angegeben. Zu den derzeitigen Grenzen zählen fehlende periodische Hintergrundaktualisierung, kein vollständiger Mailclient und eine unvollständige Unterstützung bestimmter komplexer iCalendar-Wiederholungsregeln.
+Das Projekt wird kontinuierlich weiterentwickelt. Hinweise zur APK-Erstellung und zu F-Droid stehen in der Build-Anleitung. Zu den derzeitigen Grenzen zählen fehlende periodische Hintergrundaktualisierung, kein vollständiger Mailclient und eine unvollständige Unterstützung bestimmter komplexer iCalendar-Wiederholungsregeln.
 
-## Rückmeldungen und Projektentwicklung
+## KI-gestützte Entwicklung mit ChatGPT
 
-DailCo wird als unabhängiges Softwareprojekt entwickelt. ChatGPT (OpenAI) unterstützt die Konzeption, Programmierung, Gestaltung und technische Dokumentation.
+DailCo ist ein unabhängiges Softwareprojekt, das gemeinsam mit [ChatGPT (OpenAI)](https://chatgpt.com/) entwickelt wird. Der Projektentwickler bringt die Ideen, Anforderungen, Praxiserfahrungen und den gewünschten Funktionsumfang ein. ChatGPT unterstützt bei Entwürfen, Kotlin-/Jetpack-Compose-Code, Refactoring, Fehleranalyse, Testfällen, Dokumentation und der Vorbereitung von Versionsupdates.
 
-Nach der öffentlichen Freigabe können nicht vertrauliche Fehlermeldungen und Verbesserungsvorschläge im Issues-Bereich des GitHub-Repositories eingereicht werden. Bitte persönliche Daten, Passwörter, private Kalenderadressen und Zugangstoken aus Anhängen, Protokollen und Screenshots entfernen.
+**So arbeiten wir:** Anforderungen und Lösungsvarianten besprechen, Änderungen im Quellcode vorbereiten, im Android Studio kompilieren, Unit-Tests ausführen und die Funktionen auf Emulator und Smartphone erproben. Rückmeldungen fließen in die nächste Version ein. Der Projektentwickler entscheidet über Änderungen und Freigaben; KI-generierter Code kann Fehler enthalten und muss geprüft werden.
+
+ChatGPT ist ein Werkzeug im Entwicklungsprozess und **kein Bestandteil der laufenden Android-App**. DailCo benötigt weder ein OpenAI-Konto noch einen OpenAI-Schlüssel und sendet selbst keine Nutzerdaten an ChatGPT. Es besteht keine behauptete Partnerschaft oder Freigabe durch OpenAI. Die Projektlizenz gilt für den eigenen Projektcode.
+
+## Rückmeldungen
+
+Nicht vertrauliche Fehlermeldungen und Verbesserungsvorschläge können im Issues-Bereich des GitHub-Repositories eingereicht werden. Bitte persönliche Daten, Passwörter, private Kalenderadressen und Zugangstoken aus Anhängen, Protokollen und Screenshots entfernen.
 
 ## Lizenz
 
 Der eigene Projektquellcode, die selbst erstellten Ressourcen und die Projektdokumentation von DailCo stehen unter der **GNU General Public License, ausschließlich Version 3** (SPDX: `GPL-3.0-only`). Den vollständigen, verbindlichen Lizenztext enthält [LICENSE](LICENSE). Die Software wird ohne Gewährleistung nach Maßgabe der Lizenz bereitgestellt.
 
-Drittanbieterkomponenten einschließlich des Gradle-Wrappers und externe Daten behalten ihre jeweiligen Lizenzen und Hinweise; sie werden durch diese Erklärung nicht umlizenziert. Siehe [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) für die vorläufige Übersicht der direkten Abhängigkeiten und die Freigabeprüfungen. Die Prüfung indirekter Abhängigkeiten, der in APKs enthaltenen Lizenzhinweise, des zugehörigen Quellcodes und der Nutzungsbedingungen externer Dienste steht noch aus. Die öffentliche Freischaltung des Repositories und die Verteilung von APKs sind separate Entscheidungen.
+Drittanbieterkomponenten einschließlich des Gradle-Wrappers und externe Daten behalten ihre jeweiligen Lizenzen und Hinweise; sie werden durch diese Erklärung nicht umlizenziert. Siehe [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) für die vorläufige Übersicht der direkten Abhängigkeiten und die Freigabeprüfungen. Bei Releases sind die tatsächlichen Abhängigkeiten, Lizenzhinweise und Anbieterbedingungen zu prüfen.

@@ -5,3 +5,19 @@ local.properties
 *.iml
 *.jks
 *.keystore
+# Private signing configuration and generated packages
+key.properties
+keystore.properties
+.env
+.env.*
+*.p12
+*.pfx
+*.apk
+*.aab
+*.dailco
+# DailCo user-created exports; example CSV and JSON files remain versioned
+DailCo_Backup_*
+DailCo_Komplettsicherung_*
+DailCo_Todo_*
+DailCo_Einkaufsliste_*
+DailCo_Nachrichtenquellen_*
