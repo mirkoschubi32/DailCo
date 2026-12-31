@@ -8,6 +8,16 @@ DailCo ist eine native Android-Anwendung, die häufig benötigte Informationen u
 
 **Aktuelle Entwicklungsversion:** 0.9.4 · **Android:** ab 8.0 (API 26) · **Sprachen:** Deutsch und Englisch
 
+## Screenshots
+
+| Dashboard | Weather | Bitcoin |
+| :---: | :---: | :---: |
+| <img src="Screenshots/Dashboard.png" width="220" alt="Dashboard"> | <img src="Screenshots/Weather.png" width="220" alt="Weather"> | <img src="Screenshots/Bitcoin.png" width="220" alt="Bitcoin"> |
+
+| Shopping list | Shopping categories | Settings |
+| :---: | :---: | :---: |
+| <img src="Screenshots/Shoppinglist.png" width="220" alt="Shopping list"> | <img src="Screenshots/Shoppingcategories.png" width="220" alt="Shopping categories"> | <img src="Screenshots/Settings.png" width="220" alt="Settings"> |
+
 ## Funktionsumfang
 
 | Modul | Funktionen |
