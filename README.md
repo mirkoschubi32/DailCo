@@ -18,6 +18,9 @@ DailCo is a native Android application that combines frequently used information
 | :---: | :---: | :---: |
 | <img src="Screenshots/Shoppinglist.png" width="220" alt="Shopping list"> | <img src="Screenshots/Shoppingcategories.png" width="220" alt="Shopping categories"> | <img src="Screenshots/Settings.png" width="220" alt="Settings"> |
 
+### Downlad DailCo-App
+[![Download APK](https://img.shields.io/badge/Download-APK-3DDC84?logo=android&logoColor=white)](https://github.com/mirkoschubi32/DailCo/releases)
+
 ## Features
 
 | Module | What it offers |
