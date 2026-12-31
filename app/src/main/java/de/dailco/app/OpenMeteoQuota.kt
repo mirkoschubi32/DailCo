@@ -14,7 +14,7 @@ internal val OPEN_METEO_WINDOWS = listOf(
 )
 internal data class QuotaAttempt(val time: Long, val units: Int)
 internal data class QuotaCount(val attempts: Int, val units: Int, val limit: Int)
-internal data class QuotaSnapshot(val counts: List<QuotaCount>, val blockedUntil: Long)
+internal data class QuotaSnapshot(val counts: List<QuotaCount>, val blockedUntil: Long, val response: MeteoResponseInfo? = null)
 internal class OpenMeteoLimited : IllegalStateException("Open-Meteo: Abrufpause / request limit")
 
 /** Pure sliding-window logic; future timestamps after a clock rollback count conservatively. */
@@ -57,8 +57,7 @@ internal data class QuotaLedger(
     }
 }
 
-internal fun retryAfterDeadline(now: Long, header: String?, status: Int): Long {
-    val fallback = now + if (status == 429) 15 * 60_000L else 5 * 60_000L
+internal fun parseRetryAfter(now: Long, header: String?): Long? {
     val value = header?.trim().orEmpty()
     val seconds = value.toLongOrNull()
     val parsed = if (seconds != null && seconds >= 0) {
@@ -67,28 +66,42 @@ internal fun retryAfterDeadline(now: Long, header: String?, status: Int): Long {
     } else runCatching {
         ZonedDateTime.parse(value, DateTimeFormatter.RFC_1123_DATE_TIME).toInstant().toEpochMilli()
     }.getOrNull()
-    return maxOf(fallback, parsed ?: fallback)
+    return parsed
+}
+
+internal fun retryAfterDeadline(now: Long, header: String?, status: Int): Long {
+    val fallback = now + if (status == 429) 15 * 60_000L else 5 * 60_000L
+    return maxOf(fallback, parseRetryAfter(now, header) ?: fallback)
 }
 
 /** Persist the reservation BEFORE network I/O; cache eviction does not reset this ledger. */
 internal class OpenMeteoQuota(context: Context) {
     private val pref = context.getSharedPreferences("open_meteo_quota", Context.MODE_PRIVATE)
     private fun read(): QuotaLedger = QuotaLedger.decode(pref.getString("ledger", "0") ?: error("Quota unavailable"))
-    private fun write(ledger: QuotaLedger) {
-        check(pref.edit().putString("ledger", ledger.encode()).commit()) { "Open-Meteo: quota storage unavailable" }
-    }
-    fun reserve(units: Int): Unit = synchronized(lock) {
+    fun reserve(units: Int, forecastKey: String? = null): Unit = synchronized(lock) {
         val now = System.currentTimeMillis()
         val updated = read().reserve(now, units) ?: throw OpenMeteoLimited()
-        write(updated)
-    }
-    fun noteFailure(status: Int, retryAfter: String?): Unit = synchronized(lock) {
-        if (status == 429 || status == 503) {
-            val now = System.currentTimeMillis()
-            val old = read().prune(now)
-            write(old.copy(blockedUntil = maxOf(old.blockedUntil, retryAfterDeadline(now, retryAfter, status))))
+        val edit = pref.edit().putString("ledger", updated.encode())
+        if (forecastKey != null) {
+            val attempts = ForecastAttempts.decode(pref.getString("forecast_attempts", "") ?: error("Quota unavailable"))
+            val next = attempts.reserve(now, forecastKey) ?: throw WeatherRefreshCooldown()
+            edit.putString("forecast_attempts", next.encode())
         }
+        check(edit.commit()) { "Open-Meteo: quota storage unavailable" }
     }
-    fun snapshot(): QuotaSnapshot = synchronized(lock) { read().snapshot(System.currentTimeMillis()) }
+    fun observeResponse(endpoint: MeteoEndpoint, status: Int, headers: MeteoResponseHeaders): Unit = synchronized(lock) {
+        val now = System.currentTimeMillis()
+        val edit = pref.edit().putString("last_response", MeteoResponseInfo.from(now, endpoint, status, headers).encode())
+        if (status == 429 || status == 503) {
+            val old = read().prune(now)
+            edit.putString("ledger", old.copy(blockedUntil = maxOf(old.blockedUntil,
+                retryAfterDeadline(now, headers.retryAfter, status))).encode())
+        }
+        check(edit.commit()) { "Open-Meteo: quota storage unavailable" }
+    }
+    fun snapshot(): QuotaSnapshot = synchronized(lock) {
+        read().snapshot(System.currentTimeMillis()).copy(
+            response = MeteoResponseInfo.decode(pref.getString("last_response", "").orEmpty()))
+    }
     private companion object { val lock = Any() }
 }

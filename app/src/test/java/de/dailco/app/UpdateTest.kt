@@ -18,7 +18,7 @@ class UpdateTest {
             location=Location("Teststadt",48.0,9.0),
             bitcoinPeriod=BitcoinPeriod.THREE_MONTHS,
             todos=listOf(task),
-            intervals=RefreshIntervals(1,0,10,30,120),
+            intervals=RefreshIntervals(30,0,10,30,120),
             showWeeklyForecast=false,
             theme="custom",
             palette=CustomPalette("#15212D","#203040","#F1F4F7"),
@@ -64,7 +64,7 @@ class UpdateTest {
 
     @Test fun schemaThreeMigrationCopiesFormerGlobalLimitToEveryFeed() {
         val original=Settings(
-            userName="Alex",todos=listOf(task),intervals=RefreshIntervals(1,5,10,30,60),
+            userName="Alex",todos=listOf(task),intervals=RefreshIntervals(30,5,10,30,60),
             feeds=listOf(Feed("A","https://example.org/a","Tech","Sport"),Feed("B","https://example.org/b")),
             modules=Module.entries.reversed().map{ModuleConfig(it,it!=Module.WEATHER)}
         )
@@ -83,7 +83,7 @@ class UpdateTest {
 
     @Test fun schemaFourMigrationPreservesPreferences() {
         val old=Settings(userName="Alex",theme="dark",todos=listOf(task),
-            feeds=listOf(Feed("A","https://example.org/a",limit=4)),intervals=RefreshIntervals(1,5,10,30,60))
+            feeds=listOf(Feed("A","https://example.org/a",limit=4)),intervals=RefreshIntervals(30,5,10,30,60))
         val json=old.json().put("schema",4)
         json.put("modules",JSONArray(old.modules.filter{it.module!=Module.SHOPPING&&it.module!=Module.NOTES}.map{JSONObject().put("id",it.module.name).put("enabled",it.enabled)}))
         json.remove("palette");json.remove("showWeeklyForecast")

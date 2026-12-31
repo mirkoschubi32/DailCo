@@ -150,6 +150,9 @@ private fun DailCo(store:SettingsStore,repo:DataRepository,mailStore:MailAccount
     var todoDialog by remember { mutableStateOf<Todo?>(null) }
     val snackbar=remember { SnackbarHostState() }
     var refresh by remember { mutableIntStateOf(0) }
+    var weatherManualRefresh by remember { mutableIntStateOf(0) }
+    var handledWeatherRefresh by remember { mutableIntStateOf(0) }
+    var handledWeather2Refresh by remember { mutableIntStateOf(0) }
     var calendarPermission by remember { mutableStateOf(context.checkSelfPermission(Manifest.permission.READ_CALENDAR)==PackageManager.PERMISSION_GRANTED) }
     val scope=rememberCoroutineScope()
     val initialAccounts=remember { runCatching { mailStore.read() } }
@@ -309,26 +312,34 @@ private fun DailCo(store:SettingsStore,repo:DataRepository,mailStore:MailAccount
     var mail by remember(accounts) { mutableStateOf(Load<List<InboxResult>>()) }
     var mailMutation by remember{mutableStateOf(false)}
     var mailMutationError by remember{mutableStateOf<String?>(null)}
-    LaunchedEffect(s.location,s.secondLocation,weatherActive,refresh,cacheOnline,s.intervals.weather) {
+    LaunchedEffect(s.location,s.secondLocation,weatherActive,refresh,weatherManualRefresh,cacheOnline,s.intervals.weather) {
+        var mode=if(weatherManualRefresh!=handledWeatherRefresh) WeatherRefreshMode.MANUAL else WeatherRefreshMode.ON_OPEN
+        handledWeatherRefresh=weatherManualRefresh
+        val interval=effectiveWeatherRefreshMinutes(s.intervals.weather)
         val loc=s.location
         if(!cacheOnline||!weatherActive||loc==null) return@LaunchedEffect
         do {
             weather=weather.copy(running=true,error=null)
-            try { weather=Load(withContext(Dispatchers.IO){repo.weather(loc)}) }
+            try { weather=Load(withContext(Dispatchers.IO){repo.weather(loc,mode,interval)}) }
             catch(e:CancellationException){throw e}
             catch(e:Exception){weather=weather.copy(running=false,error=e.localizedMessage ?: "Network error")}
-        } while(waitForRefresh(s.intervals.weather))
+            mode=WeatherRefreshMode.PERIODIC
+        } while(waitForRefresh(interval))
     }
     val secondWeatherActive=enabled(Module.WEATHER)
-    LaunchedEffect(s.secondLocation,s.location,secondWeatherActive,refresh,cacheOnline,s.intervals.weather) {
+    LaunchedEffect(s.secondLocation,s.location,secondWeatherActive,refresh,weatherManualRefresh,cacheOnline,s.intervals.weather) {
+        var mode=if(weatherManualRefresh!=handledWeather2Refresh) WeatherRefreshMode.MANUAL else WeatherRefreshMode.ON_OPEN
+        handledWeather2Refresh=weatherManualRefresh
+        val interval=effectiveWeatherRefreshMinutes(s.intervals.weather)
         val loc=s.secondLocation
         if(!cacheOnline||!secondWeatherActive||loc==null)return@LaunchedEffect
         do {
             weather2=weather2.copy(running=true,error=null)
-            try{weather2=Load(withContext(Dispatchers.IO){repo.weather(loc)})}
+            try{weather2=Load(withContext(Dispatchers.IO){repo.weather(loc,mode,interval)})}
             catch(e:CancellationException){throw e}
             catch(e:Exception){weather2=weather2.copy(running=false,error=e.localizedMessage ?: "Network error")}
-        } while(waitForRefresh(s.intervals.weather))
+            mode=WeatherRefreshMode.PERIODIC
+        } while(waitForRefresh(interval))
     }
     LaunchedEffect(s.currency,s.bitcoinPeriod,bitcoinActive,refresh,cacheOnline,s.intervals.bitcoin) {
         if(!cacheOnline||!bitcoinActive) return@LaunchedEffect
@@ -466,7 +477,7 @@ private fun DailCo(store:SettingsStore,repo:DataRepository,mailStore:MailAccount
                         val isRunning=(weatherActive&&s.location!=null&&weather.running)||(secondWeatherActive&&s.secondLocation!=null&&weather2.running)||(bitcoinActive&&btc.running)||(newsActive&&s.feeds.isNotEmpty()&&news.running)||(calendarActive&&events.running)||(mailActive&&accounts.isNotEmpty()&&mail.running)
                         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
                             Text(s.tr("Dein Tag auf einen Blick","Your day at a glance"),Modifier.weight(1f),style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onBackground)
-                            TextButton(enabled=!isRunning,onClick={refresh++},colors=backgroundButtonColors()) { Text(if(isRunning)s.tr("Lädt…","Loading…") else "↻ "+s.tr("Aktualisieren","Refresh")) }
+                            TextButton(enabled=!isRunning,onClick={weatherManualRefresh++;refresh++},colors=backgroundButtonColors()) { Text(if(isRunning)s.tr("Lädt…","Loading…") else "↻ "+s.tr("Aktualisieren","Refresh")) }
                         }
                         if(s.dashboardModules.none{it.enabled}) Panel(s.tr("Keine Module aktiv","No modules enabled")){ TextButton(onClick={openSettings(SettingsSection.DASHBOARD)}) { Text(s.tr("Module auswählen","Choose modules")) } }
                         for(config in s.dashboardModules.filter{it.enabled}) key(config.module) {
@@ -974,16 +985,15 @@ private fun SettingsScreen(
                 HorizontalDivider()
                 ModuleColorSettings(s,onChange)
             }
-            if(section==SettingsSection.REFRESH)Panel(s.tr("Aktualisierungsintervalle","Refresh intervals"),info=s.tr("Automatischer Abruf nur bei geöffneter App. Beim Start und über Aktualisieren werden die Daten auch unabhängig vom Intervall geladen.","Automatic polling only while the app is visible. Opening the app and tapping Refresh also update the data.")){
+            if(section==SettingsSection.REFRESH)Panel(s.tr("Aktualisierungsintervalle","Refresh intervals"),info=s.tr("Automatischer Abruf nur bei geöffneter App. Beim Start und über Aktualisieren werden die Daten auch unabhängig vom Intervall geladen; beim Wetter gilt die Abrufpause.","Automatic polling only while the app is visible. Opening the app and tapping Refresh also update the data; weather cooldown applies.")){
 
 
-                IntervalPicker(s,s.tr("Wetter und Pendeln","Weather and commute"),s.intervals.weather){onChange(s.copy(intervals=s.intervals.copy(weather=it)))}
+                IntervalPicker(s,s.tr("Wetter und Pendeln","Weather and commute"),s.intervals.weather,weatherRefreshOptions){onChange(s.copy(intervals=s.intervals.copy(weather=it)))}
+                WeatherRefreshHint(s)
                 IntervalPicker(s,s.tr("Kalender","Calendars"),s.intervals.calendar){onChange(s.copy(intervals=s.intervals.copy(calendar=it)))}
                 IntervalPicker(s,"Bitcoin",s.intervals.bitcoin){onChange(s.copy(intervals=s.intervals.copy(bitcoin=it)))}
                 IntervalPicker(s,s.tr("Nachrichten","News"),s.intervals.news){onChange(s.copy(intervals=s.intervals.copy(news=it)))}
                 IntervalPicker(s,"E-Mail",s.intervals.mail){onChange(s.copy(intervals=s.intervals.copy(mail=it)))}
-                HorizontalDivider()
-                WeatherQuotaCard(s,repo)
             }
             if(section==SettingsSection.DASHBOARD)Panel(s.tr("Dashboard","Dashboard"),info=s.tr("Module aktivieren und mit den Pfeilen sortieren.","Enable modules and reorder with the arrows.")){
 
@@ -1038,8 +1048,8 @@ private fun SettingsScreen(
                     }
                 }
                 HorizontalDivider()
-                ProjectLink(s.tr("Wetterdaten: Open-Meteo","Weather data: Open-Meteo"),"https://open-meteo.com/",s.language)
-                ProjectLink(s.tr("Ortsdaten: GeoNames (CC BY 4.0)","Location data: GeoNames (CC BY 4.0)"),"https://www.geonames.org/",s.language)
+                ProjectLink(s.tr("Wetterdaten von Open-Meteo","Weather data by Open-Meteo"),"https://open-meteo.com/",s.language)
+                ProjectLink(s.tr("Ortsdaten: GeoNames über Open-Meteo (CC BY 4.0)","Location data: GeoNames via Open-Meteo (CC BY 4.0)"),"https://www.geonames.org/",s.language)
                 ProjectLink("CC BY 4.0","https://creativecommons.org/licenses/by/4.0/",s.language)
                 HorizontalDivider()
                 Row(verticalAlignment=Alignment.CenterVertically){
@@ -1075,6 +1085,10 @@ private fun SettingsScreen(
                 HorizontalDivider()
                 CheckRow(s.tr("7-Tage-Vorhersage anzeigen","Show 7-day forecast"),s.showWeeklyForecast){onChange(s.copy(showWeeklyForecast=it))}
                 CheckRow(s.tr("36-Stunden-Verlauf anzeigen","Show 36-hour forecast"),s.showHourlyForecast){onChange(s.copy(showHourlyForecast=it))}
+                HorizontalDivider()
+                IntervalPicker(s,s.tr("Wetteraktualisierung","Weather refresh"),s.intervals.weather,weatherRefreshOptions){onChange(s.copy(intervals=s.intervals.copy(weather=it)))}
+                WeatherRefreshHint(s)
+                WeatherQuotaCard(s,repo)
 
 
             }
@@ -1194,6 +1208,8 @@ private fun SettingsScreen(
                 Text(s.tr("Bitte keine persönlichen Daten oder Zugangsdaten in Fehlermeldungen veröffentlichen.","Do not publish personal information or credentials in issue reports."),style=MaterialTheme.typography.bodySmall)
                 HorizontalDivider()
                 Text(s.tr("Versionsänderungen","Changelog"),fontWeight=FontWeight.SemiBold)
+                Text("0.9.5",fontWeight=FontWeight.SemiBold)
+                Text(s.tr("Wetter-Zwischenspeicher, Abrufpause, manuelle Grundeinstellung und Serverinformationen zu Open-Meteo-Abrufen.","Weather cache, request cooldown, manual refresh default and Open-Meteo response metadata."))
                 Text("0.9.4",fontWeight=FontWeight.SemiBold)
                 Text(s.tr("Datenschutz, geschützter lokaler Speicher, Cache-Verwaltung, Abrufstatistik, Wetterstandorte löschen und neue Einkaufsartikel direkt markieren.","Privacy, encrypted local storage, cache management, usage statistics, removing weather locations and marking new shopping items."))
                 Text("0.9.3",fontWeight=FontWeight.SemiBold)
@@ -1297,7 +1313,7 @@ private suspend fun waitForRefresh(minutes:Int):Boolean {
 }
 
 @Composable
-private fun IntervalPicker(s:Settings,label:String,minutes:Int,onSelect:(Int)->Unit) {
+private fun IntervalPicker(s:Settings,label:String,minutes:Int,options:List<Int> = refreshOptions,onSelect:(Int)->Unit) {
     var expanded by remember { mutableStateOf(false) }
     fun display(n:Int)=if(n==0)s.tr("Beim Öffnen / manuell","On open / manual") else if(n>=60) s.tr("${n/60} Std.","${n/60} h") else "$n min"
     Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
@@ -1305,7 +1321,7 @@ private fun IntervalPicker(s:Settings,label:String,minutes:Int,onSelect:(Int)->U
         Box {
             OutlinedButton(onClick={expanded=true}) { Text(display(minutes)+" ▾") }
             DropdownMenu(expanded=expanded,onDismissRequest={expanded=false}) {
-                refreshOptions.forEach { n ->
+                options.forEach { n ->
                     DropdownMenuItem(text={Text(display(n))},onClick={expanded=false;onSelect(n)})
                 }
             }

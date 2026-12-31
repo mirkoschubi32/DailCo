@@ -6,7 +6,7 @@
 
 DailCo is a native Android application that combines frequently used information and personal organisation tools in a single, customisable dashboard. It is designed to make everyday information accessible with minimal interaction, while keeping personal data on the device wherever possible.
 
-**Current development version:** 0.9.4 · **Android:** 8.0 (API 26) or later · **Languages:** English and German
+**Current development version:** 0.9.5 · **Android:** 8.0 (API 26) or later · **Languages:** English and German
 
 ## Screenshots
 
@@ -58,7 +58,7 @@ Providers also receive IP addresses and other connection metadata. DailCo does n
 
 **How your data is protected:** Android isolates app storage. From 0.9.4, DailCo additionally encrypts settings (including lists, notes and private calendar/RSS URLs), IMAP accounts and cached online responses using AES-256-GCM. Android Keystore manages the keys; daily use requires no separate password. Data is readable while in use. Ordinary JSON and CSV exports are unencrypted; the optional encrypted full backup uses a password you choose.
 
-Visit **Settings → About → Privacy** to clear cached online data when troubleshooting stale data, reclaiming storage or removing old content without deleting your settings or lists. Active sources reload afterwards and occupy storage again; clearing regularly is unnecessary. The [detailed privacy information](PRIVACY.md) also explains the limits of encryption.
+Visit **Settings → About → Privacy** to clear cached online data when troubleshooting stale data, reclaiming storage or removing old content without deleting your settings or lists. Active sources reload afterwards and occupy storage again, subject to the weather cooldown; clearing regularly is unnecessary. The [detailed privacy information](PRIVACY.md) also explains the limits of encryption.
 
 ## Data sources
 
@@ -70,7 +70,11 @@ Visit **Settings → About → Privacy** to clear cached online data when troubl
 
 Third-party services have their own terms, privacy policies, availability and usage limits. Open-Meteo's hosted free API is intended for non-commercial use; weather data licensing and hosted API usage conditions are separate. See [Open-Meteo's terms](https://open-meteo.com/en/terms) and [licence information](https://open-meteo.com/en/license).
 
-DailCo keeps a local 10% safety margin: at most 540 units per minute, 4,500 per hour and 9,000 over 24 hours. A forecast reserves two units conservatively and a location search one; settings show only the number of attempted HTTP requests. Weighted units are used internally for limiting; usage statistics are not transmitted to third parties. Rolling windows expire automatically and survive restarts. HTTP 429/503 responses trigger a pause. Server-side accounting may differ; the provider also applies limits by IP and application. Local counters cannot coordinate all installations. The interpretation of shared IP/application limits should be clarified with the provider. The Kraken display follows the provider's confirmation for the described project; no raw market-data feed or download is provided.
+Weather refresh defaults to **On open / manual**. On opening the app, the saved forecast is reused for up to 45 minutes; manual refresh and re-attempts for the same forecast are separated by at least 15 minutes. Optional automatic weather refresh runs only in the foreground at 30, 60 or 120 minutes. Existing shorter weather intervals migrate to 30 minutes. Weather and commute share forecasts for identical coordinates.
+
+DailCo retains its local 10% safety margin (540 units/minute, 4,500/hour, 9,000/24 hours). Forecasts reserve two units and searches one; HTTP 429/503 trigger a pause. **Settings → Weather and commute** displays local attempted request counts and, if supplied, the last response's X-RateLimit-Limit, X-RateLimit-Remaining, X-RateLimit-Reset, Retry-After and time window. Missing values are identified and no extra network request is made. Local counters and the cooldown survive restart and clearing the online cache; they are not sent to anyone.
+
+Open-Meteo confirmed on 31 December 2026 that the described free, ad-free, non-commercial open-source app generally qualifies for the free API. Their stated limits (600/minute, 5,000/hour, 10,000/day, 300,000/month) also apply to combined usage across installations, in addition to IP-based limiting. Local counters and individual response headers cannot reliably establish or enforce the remaining app-wide allowance. The provider may restrict the entire app if combined usage exceeds its allowance. The Kraken display follows the provider's confirmation for the described project; no raw market-data feed or download is provided.
 
 Project contact: **dailco.project@mail.de**. Do not send credentials or personal backups.
 

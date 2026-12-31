@@ -77,7 +77,7 @@ data class RefreshIntervals(
     companion object {
         fun decode(j: JSONObject): RefreshIntervals {
             fun minutes(key: String) = j.getInt(key).also { require(it in refreshOptions) }
-            return RefreshIntervals(minutes("weather"),minutes("calendar"),minutes("bitcoin"),minutes("news"),minutes("mail"))
+            return RefreshIntervals(effectiveWeatherRefreshMinutes(minutes("weather")),minutes("calendar"),minutes("bitcoin"),minutes("news"),minutes("mail"))
         }
     }
 }

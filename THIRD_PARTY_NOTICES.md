@@ -67,7 +67,7 @@ The direct review identified no obvious blocker for choosing GPL-3.0-only for th
 
 Release verification for GitHub APK distribution or F-Droid submission:
 
-1. The resolved Gradle dependency reports have been generated and inspected for 0.9.2. Version 0.9.4 does not change the declared dependencies; regenerate and compare the release dependency graph before distribution. Regenerate after dependency changes: Direct declarations do not establish which exact transitive dependencies or variants are selected. Run from the project root (files go outside the Git working tree):
+1. The resolved Gradle dependency reports have been generated and inspected for 0.9.2. Version 0.9.5 does not change the declared dependencies; regenerate and compare the release dependency graph before distribution. Regenerate after dependency changes: Direct declarations do not establish which exact transitive dependencies or variants are selected. Run from the project root (files go outside the Git working tree):
    ```bash
    ./gradlew :app:dependencies --configuration releaseRuntimeClasspath --console=plain > "$HOME/DailCo_Abhaengigkeiten_Release.txt"
    ./gradlew :app:dependencies --configuration debugUnitTestRuntimeClasspath --console=plain > "$HOME/DailCo_Abhaengigkeiten_Tests.txt"
@@ -87,8 +87,8 @@ Relevant F-Droid documentation: [Inclusion Policy](https://f-droid.org/docs/Incl
 Die eigene Software ist GPL-3.0-only. Die eingebundenen Komponenten behalten ihre eigenen Open-Source-Lizenzen. Bei den E-Mail-Bibliotheken sind Lizenzkombinationen und Ausnahmen zu beachten. JUnit und JSON-java werden hier nur in JVM-Unit-Tests verwendet. Das vollständige aufgelöste Release-Inventar ist oben verlinkt; die Mail-/Activation-Quellarchive wurden geprüft. Die Lizenztexte sind offline in der App vorgesehen. Der aktualisierte Build, die vollständige Quellcode-Bereitstellung, noch erforderliche individuelle Hinweise, externe Dienste und F-Droid-Eignung sind vor der Veröffentlichung zu prüfen.
 
 
-### External service notes (0.9.4)
+### External service notes (0.9.5)
 
-- Open-Meteo: free hosted API for non-commercial use under its [terms](https://open-meteo.com/en/terms); weather data CC BY 4.0, processed by DailCo and attributed with the licence link. The local quota is deliberately 90% of documented limits; server-side weighted calls and shared IP/application limits may differ. Clarify shared IP/application limits with the provider. GeoNames location data are attributed separately.
+- Open-Meteo: free hosted API for non-commercial use under its [terms](https://open-meteo.com/en/terms); weather data CC BY 4.0, processed by DailCo and attributed with the licence link. The local quota is deliberately 90% of documented limits; server-side weighted calls and shared IP/application limits may differ. Open-Meteo confirmed on 31 December 2026 that the described non-commercial open-source app generally qualifies for the free API, with IP-based and combined app-wide limits, and that attribution in expanded tiles is acceptable. DailCo reduces repeat requests with forecast caching and cooldowns; displayed server headers are only the last response, not a guarantee of the app-wide allowance. GeoNames location data are attributed via Open-Meteo.
 - Kraken: the Market Data Team confirmed that the described app display does not need a separate licence or fee; display attribution “Market Data: Kraken”, no logo or implied endorsement. No standalone redistribution of the raw dataset, feed, API, export or download. See [EEA terms](https://www.kraken.com/legal/eea-terms) and applicable API limits. Confidential correspondence is not included in the source tree.
 - The device encryption implementation uses Android Keystore and platform cryptographic APIs; no new library dependency is introduced.

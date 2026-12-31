@@ -31,7 +31,7 @@ internal fun WeatherSource(language:String){
     val context=LocalContext.current
     var failed by remember{mutableStateOf(false)}
     Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){
-        Text(if(language=="de")"Wetterdaten: Open-Meteo" else "Weather data: Open-Meteo",
+        Text(if(language=="de")"Wetterdaten von Open-Meteo" else "Weather data by Open-Meteo",
             modifier=Modifier.clickable{failed=runCatching{context.startActivity(Intent(Intent.ACTION_VIEW,Uri.parse("https://open-meteo.com/")))}.isFailure}.padding(vertical=4.dp),
             color=MaterialTheme.colorScheme.primary,style=MaterialTheme.typography.labelSmall)
         Text("CC BY 4.0",modifier=Modifier.clickable{failed=runCatching{context.startActivity(Intent(Intent.ACTION_VIEW,Uri.parse("https://creativecommons.org/licenses/by/4.0/")))}.isFailure}.padding(vertical=4.dp),

@@ -90,8 +90,8 @@ private fun encode(s: String) = URLEncoder.encode(s, "UTF-8")
 private fun hash(s: String) = MessageDigest.getInstance("SHA-256").digest(s.toByteArray()).joinToString("") { "%02x".format(it.toInt() and 255) }
 
 object Net {
-    fun get(url: String, maxBytes: Int = 2_000_000, articleHtml:Boolean=false,
-            beforeRequest: (() -> Unit)? = null, onResponse: ((Int,String?) -> Unit)? = null): String {
+    internal fun get(url: String, maxBytes: Int = 2_000_000, articleHtml:Boolean=false,
+            beforeRequest: (() -> Unit)? = null, onResponse: ((Int,MeteoResponseHeaders) -> Unit)? = null): String {
         require(validHttps(url))
         var current = url
         repeat(5) {
@@ -108,7 +108,7 @@ object Net {
                 }
                 c.setRequestProperty("User-Agent", "DailCo/${BuildConfig.VERSION_NAME} (Android)")
                 val code = c.responseCode
-                onResponse?.invoke(code, c.getHeaderField("Retry-After"))
+                onResponse?.invoke(code, MeteoResponseHeaders.read { name -> c.getHeaderField(name) })
                 if (code in 300..399) {
                     // Provider requests must not escape the known endpoint or silently follow redirects.
                     check(beforeRequest == null) { "Unexpected provider redirect" }
@@ -237,7 +237,7 @@ class DataRepository(context: Context) {
         } catch (e: Exception) {
             val old = readCached(k,epoch,parse)
             if (old != null) return old
-            if (e is OpenMeteoLimited) throw e
+            if (e is OpenMeteoLimited || e is WeatherRefreshCooldown) throw e
             // Network exceptions sometimes include a full private URL. Never surface it.
             throw IllegalStateException("Abruf fehlgeschlagen / Request failed")
         }
@@ -252,9 +252,10 @@ class DataRepository(context: Context) {
         return Cached(value,now)
     }
 
-    private fun meteoRequest(url: String, units: Int): String =
-        Net.get(url,beforeRequest={quota.reserve(units)},onResponse={status,retryAfter->
-            quota.noteFailure(status,retryAfter)
+    private fun meteoRequest(url: String, units: Int, endpoint: MeteoEndpoint): String =
+        Net.get(url,beforeRequest={quota.reserve(units, if(endpoint==MeteoEndpoint.FORECAST) hash(url) else null)},
+            onResponse={status,headers->
+            quota.observeResponse(endpoint,status,headers)
             if (status==429 || status==503) throw OpenMeteoLimited()
         })
 
@@ -263,7 +264,7 @@ class DataRepository(context: Context) {
 
     fun searchPlaces(query: String): List<Location> {
         val url = "https://geocoding-api.open-meteo.com/v1/search?name=${encode(query)}&count=8&language=de&format=json"
-        val j = try { JSONObject(meteoRequest(url,GEOCODING_REQUEST_UNITS)) }
+        val j = try { JSONObject(meteoRequest(url,GEOCODING_REQUEST_UNITS,MeteoEndpoint.GEOCODING)) }
             catch(e:OpenMeteoLimited){throw e}
             catch(_:Exception){throw IllegalStateException("Ortssuche fehlgeschlagen / Location search failed")}
         val a = j.optJSONArray("results") ?: return emptyList()
@@ -276,12 +277,13 @@ class DataRepository(context: Context) {
     private fun forecastUrl(loc:Location) =
         "https://api.open-meteo.com/v1/forecast?latitude=${loc.latitude}&longitude=${loc.longitude}&current=temperature_2m,weather_code,wind_speed_10m&hourly=temperature_2m,precipitation_probability,wind_speed_10m,weather_code&daily=temperature_2m_min,temperature_2m_max,precipitation_probability_max,weather_code,sunrise,sunset&timezone=auto&forecast_days=7"
 
-    fun weather(loc: Location): Cached<Weather> {
+    internal fun weather(loc: Location, mode: WeatherRefreshMode, intervalMinutes: Int): Cached<Weather> {
         val url = forecastUrl(loc)
         // Serialize forecasts; identical selected coordinates share a recent successful response.
         val epoch=begin()
         return synchronized(forecastLock) {
-            cached(url,url,epoch,maxAgeMs=60_000L,fetch={meteoRequest(url,WEATHER_REQUEST_UNITS)},parse=::parseWeather)
+            cached(url,url,epoch,maxAgeMs=mode.maxAgeMs(intervalMinutes),
+                fetch={meteoRequest(url,WEATHER_REQUEST_UNITS,MeteoEndpoint.FORECAST)},parse=::parseWeather)
         }
     }
     fun bitcoin(currency: String, period: BitcoinPeriod): Cached<Bitcoin> {

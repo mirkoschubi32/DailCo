@@ -11,8 +11,8 @@ android {
         applicationId = "de.dailco.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 14
-        versionName = "0.9.4"
+        versionCode = 15
+        versionName = "0.9.5"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

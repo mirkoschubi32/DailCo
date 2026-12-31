@@ -4,6 +4,14 @@
 
 This file records the development history of DailCo, consolidated from the original project README. Older entries describe the behaviour of those versions, not necessarily the current interface.
 
+## 0.9.5
+
+- Weather defaults to on-open/manual refresh: reuse cached data for 45 minutes on opening, at least 15 minutes between manual/repeated attempts for the same forecast, and optional foreground intervals of 30/60/120 minutes. Shorter existing weather intervals migrate to 30 minutes; other module intervals remain unchanged.
+- Local forecast attempt cooldown is persisted independently of the online cache. Existing local quotas and HTTP 429/503 backoff remain in effect.
+- Open-Meteo local request counters and last-response rate-limit headers are now in Weather settings, showing missing values explicitly, without additional network traffic. Include endpoint, HTTP status, response time and optional time window.
+- Updated attribution and documentation following Open-Meteo's 31 December 2026 confirmation of non-commercial eligibility and combined app-wide limits.
+- Version code 15; no new dependencies or backup schema changes. Added regression tests.
+
 ## 0.9.4
 
 - Local AES-256-GCM protection of settings, lists, notes, calendar/RSS subscription URLs and cached online responses, with keys managed by Android Keystore. Existing settings migrate on startup; legacy disposable plaintext caches are removed.

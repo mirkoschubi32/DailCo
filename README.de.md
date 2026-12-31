@@ -6,7 +6,7 @@
 
 DailCo ist eine native Android-Anwendung, die häufig benötigte Informationen und Werkzeuge zur persönlichen Organisation in einem individuell konfigurierbaren Dashboard vereint. Ziel des Projekts ist es, den Alltag mit möglichst wenigen Bedienungsschritten übersichtlich zu gestalten und persönliche Daten nach Möglichkeit auf dem Gerät zu halten.
 
-**Aktuelle Entwicklungsversion:** 0.9.4 · **Android:** ab 8.0 (API 26) · **Sprachen:** Deutsch und Englisch
+**Aktuelle Entwicklungsversion:** 0.9.5 · **Android:** ab 8.0 (API 26) · **Sprachen:** Deutsch und Englisch
 
 ## Screenshots
 
@@ -70,7 +70,11 @@ Unter **Einstellungen → Über die App → Datenschutz** findest du die Erläut
 
 Für externe Dienste gelten die jeweiligen Nutzungsbedingungen, Datenschutzbestimmungen, Verfügbarkeit und Abfragelimits. Open-Meteos kostenlose gehostete API ist für nichtkommerzielle Nutzung vorgesehen. Die Datenlizenz und die Nutzungsbedingungen des gehosteten Dienstes sind zu unterscheiden. Siehe [Nutzungsbedingungen](https://open-meteo.com/en/terms) und [Lizenzinformationen](https://open-meteo.com/en/license).
 
-DailCo verwendet einen lokalen Sicherheitsabstand von 10 %: maximal 540 Einheiten pro Minute, 4.500 pro Stunde und 9.000 in 24 Stunden. Eine Wetteranfrage wird vorsorglich mit zwei Einheiten, eine Ortssuche mit einer Einheit gezählt; die Statistik in den Einstellungen zeigt ausschließlich die Anzahl versuchter HTTP-Abfragen. Die gewichteten Einheiten dienen nur der internen Begrenzung; die Statistik wird nicht an Dritte übertragen. Die gleitenden Zeitfenster laufen auch nach einem Neustart automatisch ab. Bei HTTP 429/503 legt DailCo eine Abrufpause ein. Die tatsächliche serverseitige Gewichtung kann abweichen; Grenzen gelten laut Anbieter auch pro IP und Anwendung. Die lokalen Zähler koordinieren nicht die Abfragen aller Installationen. Die Anwendung gemeinsamer IP- und App-Limits ist mit dem Anbieter zu klären. Die Kraken-Anzeige folgt der vom Anbieter für das beschriebene Projekt bestätigten Nutzung; Rohdaten werden nicht als eigener Feed oder Download weitergegeben.
+Wetter wird standardmäßig **Beim Öffnen / manuell** aktualisiert. Beim Öffnen wird eine gespeicherte Vorhersage bis zu 45 Minuten wiederverwendet; zwischen manuellen Abfragen und erneuten Abrufversuchen derselben Vorhersage liegen mindestens 15 Minuten. Die optionale automatische Aktualisierung läuft nur bei sichtbarer App alle 30, 60 oder 120 Minuten. Bisherige kürzere Wetterintervalle werden auf 30 Minuten angepasst. Wetter und Pendlerwetter teilen sich Vorhersagen für identische Koordinaten.
+
+DailCo behält seinen lokalen Sicherheitsabstand von 10 % (540 Einheiten/Minute, 4.500/Stunde, 9.000/24 Stunden). Wetterabfragen reservieren zwei Einheiten, Ortssuchen eine; HTTP 429/503 führen zu einer Pause. **Einstellungen → Wetter und Pendeln** zeigt die lokal versuchten HTTP-Abfragen sowie – sofern vom Server geliefert – X-RateLimit-Limit, X-RateLimit-Remaining, X-RateLimit-Reset, Retry-After und das Zeitfenster der letzten Antwort. Fehlende Werte werden gekennzeichnet; es werden keine zusätzlichen Anfragen ausgelöst. Zähler und Abrufpausen überstehen Neustart und Cache-Löschung und werden nicht an Dritte übertragen.
+
+Open-Meteo bestätigte am 31.12.2026, dass die beschriebene kostenlose, werbefreie, nichtkommerzielle Open-Source-App grundsätzlich für die kostenlose API geeignet ist. Die genannten Grenzen (600/Minute, 5.000/Stunde, 10.000/Tag, 300.000/Monat) gelten neben IP-basierten Begrenzungen auch für die gemeinsame Nutzung aller Installationen. Lokale Zähler und einzelne Antwort-Header können das verbleibende Gesamtkontingent der App weder zuverlässig ermitteln noch durchsetzen. Der Anbieter kann bei Überschreitung die gesamte App drosseln oder sperren. Die Kraken-Anzeige folgt der vom Anbieter für das beschriebene Projekt bestätigten Nutzung; Rohdaten werden nicht als eigener Feed oder Download weitergegeben.
 
 Projektkontakt: **dailco.project@mail.de**. Bitte keine Zugangsdaten oder persönlichen Sicherungen senden.
 
