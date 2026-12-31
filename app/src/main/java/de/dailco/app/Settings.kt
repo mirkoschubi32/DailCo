@@ -66,7 +66,7 @@ enum class BitcoinPeriod(val de: String, val en: String, val intervalMinutes: In
 }
 val refreshOptions = listOf(0, 1, 5, 10, 15, 30, 60, 120)
 data class RefreshIntervals(
-    val weather: Int = 15,
+    val weather: Int = 0,
     val calendar: Int = 5,
     val bitcoin: Int = 5,
     val news: Int = 15,
