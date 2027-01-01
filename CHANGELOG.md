@@ -1,8 +1,15 @@
 # Changelog
 
-[README](README.md) · [Deutsch](README.de.md) · [Build guide](BUILDING.md)
+[README](README.md) · [Deutsch](README.de.md) · [Build guide](BUILDING.md) · [Roadmap](ROADMAP.md)
 
 This file records the development history of DailCo, consolidated from the original project README. Older entries describe the behaviour of those versions, not necessarily the current interface.
+
+## 0.9.6 (planned)
+
+- Shopping list: add a horizontal category strip above the list. Swipe left or right to select a category and scroll directly to its heading without filtering out other items. Use the visible groups in list order, including Marked and Uncategorized when present.
+- Gmail: add “Mit Google anmelden” via OAuth 2.0 with Google account selection, automatic server setup, secure token storage and automatic refresh. No manual app password required for this option. Keep existing manual IMAP sign-in available.
+- Weather: add a horizontal seven-day forecast inspired by Breezy Weather. Show weekdays, dates, day and night icons, continuous curves with temperature labels and subtle shading (yellow for highs, blue for lows), precipitation percentages and bars. Highlight the selected day. Use a rounded DailCo card with light and dark themes and horizontal swiping on small screens.
+- Legal notices and first launch: show a one-time welcome dialog with plain-language privacy information and notices about external data providers and possible inaccuracies. Retain the GPL-3.0 notice. Review whether provider identification (Impressum) or user consent is required.
 
 ## 0.9.5
 
