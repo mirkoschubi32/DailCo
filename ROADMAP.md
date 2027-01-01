@@ -31,6 +31,19 @@ Gmail-Konten lassen sich über „Mit Google anmelden“ per OAuth 2.0 verbinden
 
 ### Wetter
 
+- [ ] In der Wetterkachel den Regenschirm durch eine Wolke mit Regentropfen ersetzen, auch bei der stündlichen Regenwahrscheinlichkeit.
+- [ ] Die sichtbaren Wettersymbole beim Aufklappen, beim Wischen durch Stunden oder Standorte und bei weiteren Interaktionen in der Wetterkachel dezent animieren. Die Animation läuft jeweils drei Sekunden und stoppt dann automatisch.
+
+| Wetter | Animation |
+| --- | --- |
+| Sonne | Die Sonnenstrahlen drehen sich leicht. |
+| Bewölkt | Wolken ziehen langsam vorbei. |
+| Regen | Regentropfen fallen aus der Wolke. |
+| Schnee | Schneeflocken fallen sanft herab. |
+| Gewitter | Ein Blitz leuchtet kurz auf. |
+| Nacht | Sterne funkeln. |
+| Nebel | Nebelschwaden wandern langsam durchs Bild. |
+
 Die Vorhersage für sieben Tage orientiert sich an Breezy Weather und erscheint als abgerundete Karte im DailCo-Design.
 
 - [ ] Die horizontale Übersicht zeigt Wochentag, Datum und Wettersymbole für Tag und Nacht. Der ausgewählte Tag ist hervorgehoben.

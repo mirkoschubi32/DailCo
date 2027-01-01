@@ -9,6 +9,7 @@ This file records the development history of DailCo, consolidated from the origi
 - Shopping list: add a horizontal category strip above the list. Swipe left or right to select a category and scroll directly to its heading without filtering out other items. Use the visible groups in list order, including Marked and Uncategorized when present.
 - Gmail: add “Mit Google anmelden” via OAuth 2.0 with Google account selection, automatic server setup, secure token storage and automatic refresh. No manual app password required for this option. Keep existing manual IMAP sign-in available.
 - Weather: add a horizontal seven-day forecast inspired by Breezy Weather. Show weekdays, dates, day and night icons, continuous curves with temperature labels and subtle shading (yellow for highs, blue for lows), precipitation percentages and bars. Highlight the selected day. Use a rounded DailCo card with light and dark themes and horizontal swiping on small screens.
+- Weather tile: replace the umbrella with a cloud and raindrops, including the hourly chance of rain. Briefly animate visible weather icons when the tile expands, when users swipe through hours or locations, and during other interactions within the tile. Stop the animations automatically after three seconds.
 - Legal notices and first launch: show a one-time welcome dialog with plain-language privacy information and notices about external data providers and possible inaccuracies. Retain the GPL-3.0 notice. Review whether provider identification (Impressum) or user consent is required.
 
 ## 0.9.5
