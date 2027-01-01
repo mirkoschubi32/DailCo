@@ -2,7 +2,7 @@
 
 **Your everyday overview – in one Android dashboard.**
 
-[Deutsch](README.de.md) · [Changelog](CHANGELOG.md) · [Build guide](BUILDING.md) · [Privacy](PRIVACY.md) · [AI-assisted development](#ai-assisted-development-with-chatgpt)
+[Deutsch](README.de.md) · [Roadmap (German)](ROADMAP.md) · [Changelog](CHANGELOG.md) · [Build guide](BUILDING.md) · [Privacy](PRIVACY.md) · [AI-assisted development](#ai-assisted-development-with-chatgpt)
 
 DailCo is a native Android application that combines frequently used information and personal organisation tools in a single, customisable dashboard. It is designed to make everyday information accessible with minimal interaction, while keeping personal data on the device wherever possible.
 
