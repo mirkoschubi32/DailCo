@@ -9,7 +9,6 @@ Hier sammeln wir Ideen und verfolgen die Arbeit an jeder Version bis zur Veröff
 | Vorhaben | Status |
 | --- | --- |
 | [Einkaufsliste](#einkaufsliste) | 📋 Vorgemerkt |
-| [Gmail](#gmail) | 📋 Vorgemerkt |
 | [Wetter](#wetter) | 📋 Vorgemerkt |
 | [Rechtliche Hinweise und Erststartdialog](#rechtliche-hinweise-und-erststartdialog) | 📋 Vorgemerkt |
 
@@ -20,14 +19,6 @@ Hier sammeln wir Ideen und verfolgen die Arbeit an jeder Version bis zur Veröff
 - [ ] Die horizontale Leiste zeigt die sichtbaren Gruppen in Listenreihenfolge, einschließlich „Markiert“ und „Ohne Kategorie“, sofern vorhanden.
 - [ ] Beim Wischen nach links oder rechts wird die ausgewählte Kategorie hervorgehoben. Die Liste scrollt zur passenden Überschrift.
 - [ ] Der Wechsel lässt alle bisherigen Einträge sichtbar und behält eine laufende Suche bei.
-
-### Gmail
-
-Gmail-Konten lassen sich über „Mit Google anmelden“ per OAuth 2.0 verbinden.
-
-- [ ] Google-Konto auswählen und Zugriff bestätigen. DailCo übernimmt die Serverkonfiguration ohne manuelle Eingabe eines App-Passworts.
-- [ ] DailCo speichert die Token sicher und erneuert den Zugriff automatisch.
-- [ ] Die manuelle IMAP-Anmeldung und bestehende Konten funktionieren weiterhin.
 
 ### Wetter
 
@@ -44,7 +35,7 @@ Gmail-Konten lassen sich über „Mit Google anmelden“ per OAuth 2.0 verbinden
 | Nacht | Sterne funkeln. |
 | Nebel | Nebelschwaden wandern langsam durchs Bild. |
 
-Die Vorhersage für sieben Tage orientiert sich an Breezy Weather und erscheint als abgerundete Karte im DailCo-Design.
+Die Vorhersage für sieben Tage orientiert sich an Breezy Weather und erscheint als Karte mit geraden Ecken (Eckenradius 0 dp) im DailCo-Design.
 
 - [ ] Die horizontale Übersicht zeigt Wochentag, Datum und Wettersymbole für Tag und Nacht. Der ausgewählte Tag ist hervorgehoben.
 - [ ] Durchgehende Kurven zeigen die Tageshöchstwerte in **Gelb** und die Tagestiefstwerte in **Blau**. Die Werte stehen direkt an den Kurven. Die Flächen darunter sind dezent eingefärbt.
@@ -70,6 +61,20 @@ Die gemeinsame Besprechung ist für den 7. Januar 2027 vorgemerkt. Eine pauschal
 - [ ] Versionsangaben, Dokumentation und [Changelog](CHANGELOG.md) mit dem tatsächlichen Funktionsumfang abgleichen.
 - [ ] Release-APK bauen, Signatur und Update von 0.9.5 prüfen.
 - [ ] Nach Freigabe auf GitHub veröffentlichen und die abgeschlossenen Vorhaben in der Roadmap kennzeichnen.
+
+## Version 0.9.7
+
+| Vorhaben | Status |
+| --- | --- |
+| [Gmail](#gmail) | 📋 Vorgemerkt |
+
+### Gmail
+
+Gmail-Konten lassen sich über „Mit Google anmelden“ per OAuth 2.0 verbinden.
+
+- [ ] Google-Konto auswählen und Zugriff bestätigen. DailCo übernimmt die Serverkonfiguration ohne manuelle Eingabe eines App-Passworts.
+- [ ] DailCo speichert die Token sicher und erneuert den Zugriff automatisch.
+- [ ] Die manuelle IMAP-Anmeldung und bestehende Konten funktionieren weiterhin.
 
 ## Ideen ohne Zielversion
 
