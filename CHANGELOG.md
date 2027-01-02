@@ -8,12 +8,15 @@ This file records the development history of DailCo, consolidated from the origi
 
 - Gmail: add “Mit Google anmelden” via OAuth 2.0 with Google account selection, automatic server setup, secure token storage and automatic refresh. No manual app password required for this option. Keep existing manual IMAP sign-in available.
 
-## 0.9.6 (planned)
+## 0.9.6 (unreleased)
 
-- Shopping list: add a horizontal category strip above the list. Swipe left or right to select a category and scroll directly to its heading without filtering out other items. Use the visible groups in list order, including Marked and Uncategorized when present.
-- Weather: add a horizontal seven-day forecast inspired by Breezy Weather. Show weekdays, dates, day and night icons, continuous curves with temperature labels and subtle shading (yellow for highs, blue for lows), precipitation percentages and bars. Highlight the selected day. Use a square-cornered DailCo card with light and dark themes and horizontal swiping on small screens.
-- Weather tile: replace the umbrella with a grey cloud with falling raindrops, including the hourly chance of rain. Briefly animate visible weather icons when the tile expands, when users swipe through hours or locations, and during other interactions within the tile. Stop the animations automatically after three seconds.
-- Legal notices and first launch: show a one-time welcome dialog with plain-language privacy information and notices about external data providers and possible inaccuracies. Retain the GPL-3.0 notice. Review whether provider identification (Impressum) or user consent is required.
+- Shopping list: swipe through visible categories independently of the list, including Marked and Uncategorized. Tap a category to jump to its heading. Vertical scrolling highlights the current group. Navigation preserves the search, and marking an item clears it.
+- Weather icons: added three-second animations for sunshine, clouds, rain, snow, thunderstorms, stars and fog on expansion and interaction. Rain clouds are grey and other clouds are white. A yellow sun rises and an orange sun sets at the horizon.
+- Hourly forecast: the date above the 36-hour strip follows the first visible hour. A vertical line marks midnight. Three static, slanted drops identify precipitation probability.
+- Seven-day forecast: select a day in a horizontally scrollable, square-cornered chart with local 14:00 and 02:00 icons, labelled yellow highs and blue lows, shaded curves, precipitation probabilities and daily totals in millimetres. Missing totals display a dash. Swiping to either forecast’s edge keeps the current location.
+- Commute: both trips use the animated weather icons. Larger, borderless green and grey faces show whether conditions match preferences. A question mark indicates unavailable or stale data.
+- Settings: added compact static weather icons and a matching face legend. Open-Meteo limits retain their translated labels and values without raw HTTP header names.
+- First launch: a bilingual welcome dialog explains local processing, external services, possible inaccuracies and GPL-3.0 licensing before automatic requests start. Users can agree to online features or close the app. The decision to proceed is stored locally. Notices remain available under Settings → About.
 
 ## 0.9.5
 

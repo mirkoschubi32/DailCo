@@ -21,7 +21,7 @@ data class Cached<T>(val data: T, val updated: Long, val offline: Boolean = fals
 data class Hour(val time: LocalDateTime, val temp: Double, val rain: Int, val wind: Double, val code: Int)
 data class DailyWeather(
     val date: LocalDate, val low: Double, val high: Double, val risk: Int, val code: Int,
-    val sunrise: LocalDateTime?, val sunset: LocalDateTime?
+    val sunrise: LocalDateTime?, val sunset: LocalDateTime?, val precipitationMm: Double? = null
 )
 data class Weather(
     val now: Double, val code: Int, val wind: Double, val observedAt: LocalDateTime?,
@@ -275,7 +275,7 @@ class DataRepository(context: Context) {
         }
     }
     private fun forecastUrl(loc:Location) =
-        "https://api.open-meteo.com/v1/forecast?latitude=${loc.latitude}&longitude=${loc.longitude}&current=temperature_2m,weather_code,wind_speed_10m&hourly=temperature_2m,precipitation_probability,wind_speed_10m,weather_code&daily=temperature_2m_min,temperature_2m_max,precipitation_probability_max,weather_code,sunrise,sunset&timezone=auto&forecast_days=7"
+        "https://api.open-meteo.com/v1/forecast?latitude=${loc.latitude}&longitude=${loc.longitude}&current=temperature_2m,weather_code,wind_speed_10m&hourly=temperature_2m,precipitation_probability,wind_speed_10m,weather_code&daily=temperature_2m_min,temperature_2m_max,precipitation_probability_max,precipitation_sum,weather_code,sunrise,sunset&timezone=auto&forecast_days=7"
 
     internal fun weather(loc: Location, mode: WeatherRefreshMode, intervalMinutes: Int): Cached<Weather> {
         val url = forecastUrl(loc)
@@ -354,7 +354,8 @@ internal fun parseWeather(raw: String): Weather {
     val days = List(daysTime.length()) { i ->
         DailyWeather(LocalDate.parse(daysTime.getString(i)),decimal(d,"temperature_2m_min",i),
             decimal(d,"temperature_2m_max",i),probability(integer(d,"precipitation_probability_max",i)),integer(d,"weather_code",i),
-            timestamp(d.optJSONArray("sunrise")?.optString(i)),timestamp(d.optJSONArray("sunset")?.optString(i)))
+            timestamp(d.optJSONArray("sunrise")?.optString(i)),timestamp(d.optJSONArray("sunset")?.optString(i)),
+            decimal(d,"precipitation_sum",i).takeIf { it.isFinite() && it >= 0 })
     }
     require(days.isNotEmpty() && hours.isNotEmpty()) { "Keine Wettervorhersage / No forecast" }
     return Weather(c.optDouble("temperature_2m",Double.NaN),c.optInt("weather_code",-1),

@@ -1,5 +1,9 @@
 package de.dailco.app
 
+import androidx.compose.foundation.interaction.collectIsDraggedAsState
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.lazy.LazyColumn
@@ -37,6 +41,65 @@ internal object ShoppingScrollBoundary:NestedScrollConnection {
     override suspend fun onPostFling(consumed:Velocity,available:Velocity):Velocity=Velocity(0f,available.y)
 }
 
+// Each group contributes one heading followed by its article rows.
+internal fun shoppingHeaderIndices(groups: List<ShoppingGroup>): List<Int> =
+    groups.runningFold(0) { index, group -> index + 1 + group.items.size }.dropLast(1)
+
+private fun ShoppingGroup.heading(s: Settings) =
+    if (key == "priority") s.tr("Markiert", "Marked")
+    else label.ifBlank { s.tr("Ohne Kategorie", "Uncategorized") }
+
+@Composable
+private fun ShoppingNavigation(
+    s: Settings, groups: List<ShoppingGroup>, list: LazyListState
+) {
+    val headers = remember(groups) { shoppingHeaderIndices(groups) }
+    val strip = rememberLazyListState()
+    // Near the end several headings can share the same final scroll position.
+    var chosen by remember(groups) { mutableStateOf<Int?>(null) }
+    val dragging by list.interactionSource.collectIsDraggedAsState()
+    LaunchedEffect(dragging) { if (dragging) chosen = null }
+    val current by remember(headers, list) {
+        derivedStateOf { headers.indexOfLast { it <= list.firstVisibleItemIndex } }
+    }
+    val selected = chosen ?: current
+    fun select(index: Int) {
+        if (index !in groups.indices) return
+        chosen = index
+        list.requestScrollToItem(headers[index])
+    }
+
+    // Horizontal browsing never changes the list. Resume following the
+    // active heading on the next vertical drag, even within the same group.
+    LaunchedEffect(selected, groups, dragging, chosen) {
+        val layout = strip.layoutInfo
+        val chip = layout.visibleItemsInfo.find { it.index == selected }
+        if (chip == null || chip.offset < layout.viewportStartOffset ||
+            chip.offset + chip.size > layout.viewportEndOffset) {
+            strip.animateScrollToItem(selected)
+        }
+    }
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        LazyRow(
+            state = strip,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            modifier = Modifier.weight(1f)
+        ) {
+            itemsIndexed(groups, key = { _, group -> group.key }) { index, group ->
+                FilterChip(
+                    selected = selected == index,
+                    onClick = { select(index) },
+                    label = { Text(group.heading(s), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    modifier = Modifier.widthIn(max = 200.dp)
+                )
+            }
+        }
+        if (list.canScrollForward || list.canScrollBackward) {
+            TextButton(onClick = { select(0) }) { Text(s.tr("↑ Oben", "↑ Top")) }
+        }
+    }
+}
+
 @Composable
 internal fun ShoppingDashboard(s:Settings,onChange:(Settings)->Boolean) {
     var edit by remember { mutableStateOf<ShoppingItem?>(null) }
@@ -59,8 +122,8 @@ internal fun ShoppingDashboard(s:Settings,onChange:(Settings)->Boolean) {
                     if(!s.shoppingExpanded)Text("${s.shopping.count{it.prioritized}} "+s.tr("markiert","marked"),style=MaterialTheme.typography.labelMedium,maxLines=2,modifier=Modifier.weight(1f))
                 }
                 InfoButton(s.tr("Einkaufsliste","Shopping list"),s.tr(
-                    "Markierte Artikel stehen unabhängig von ihrer Kategorie immer oben. Automatisches Springen nach oben kann in den Einstellungen ein- oder ausgeschaltet werden. A–Z sortiert die markierten Artikel und die Artikel jeder Kategorie alphabetisch. Ohne A–Z bleibt die Anlegereihenfolge erhalten. Scrolle außerhalb der Liste, um das Dashboard weiterzubewegen. Die Liste fasst 500 Artikel.",
-                    "Marked items always appear first regardless of category. Automatic scrolling to the top can be enabled or disabled in settings. A–Z sorts marked items and items within each category alphabetically. Without A–Z, creation order is preserved. Scroll outside the list to move the dashboard. The list holds 500 items."))
+                    "Wische seitlich durch die Kategorien. Tippe eine Kategorie an, um zur Überschrift zu springen. Markierte Artikel stehen unabhängig von ihrer Kategorie immer oben. Automatisches Springen nach oben kann in den Einstellungen ein- oder ausgeschaltet werden. A–Z sortiert die markierten Artikel und die Artikel jeder Kategorie alphabetisch. Ohne A–Z bleibt die Anlegereihenfolge erhalten. Scrolle außerhalb der Liste, um das Dashboard weiterzubewegen. Die Liste fasst 500 Artikel.",
+                    "Swipe to browse categories. Tap a category to jump to its heading. Marked items always appear first regardless of category. Automatic scrolling to the top can be enabled or disabled in settings. A–Z sorts marked items and items within each category alphabetically. Without A–Z, creation order is preserved. Scroll outside the list to move the dashboard. The list holds 500 items."))
                 val label=s.tr("Einkaufsliste anzeigen","Show shopping list")
                 Switch(checked=s.shoppingExpanded,onCheckedChange={onChange(s.copy(shoppingExpanded=it))},
                     modifier=Modifier.semantics{contentDescription=label})
@@ -86,16 +149,14 @@ internal fun ShoppingDashboard(s:Settings,onChange:(Settings)->Boolean) {
                     }){Text(s.tr("+ Gesuchten Artikel anlegen","+ Add searched item"))}
                 }
                 else {
-                    if(listState.canScrollForward||listState.canScrollBackward){
-                        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.End){
-                            TextButton(onClick={listState.requestScrollToItem(0)}){Text(s.tr("↑ Oben","↑ Top"))}
-                        }
+                    key(search, s.shoppingAlphabetical) {
+                        ShoppingNavigation(s, groups, listState)
                     }
                     LazyColumn(Modifier.fillMaxWidth().heightIn(max=s.shoppingListHeight.dp).nestedScroll(ShoppingScrollBoundary),state=listState,
                         verticalArrangement=Arrangement.spacedBy(4.dp)){
                         for(group in groups) {
                             item(key="header:${group.key}"){
-                                Text(if(group.key=="priority")s.tr("Markiert","Marked") else group.label.ifBlank{s.tr("Ohne Kategorie","Uncategorized")},
+                                Text(group.heading(s),
                                     modifier=Modifier.fillMaxWidth().padding(top=6.dp,bottom=2.dp),
                                     style=MaterialTheme.typography.labelLarge,fontWeight=FontWeight.Bold,color=colors.primary)
                                 HorizontalDivider(color=colors.outlineVariant)
@@ -110,6 +171,7 @@ internal fun ShoppingDashboard(s:Settings,onChange:(Settings)->Boolean) {
                                             val index=listState.firstVisibleItemIndex
                                             val offset=listState.firstVisibleItemScrollOffset
                                             if(onChange(s.copy(shopping=s.shopping.map{if(it.id==item.id)it.copy(prioritized=checked) else it}))){
+                                                if (checked) search = ""
                                                 // Item priorities reorder the groups; explicitly preserve viewport index
                                                 // instead of following the moved item's stable key.
                                                 listState.requestScrollToItem(if(s.shoppingAutoScroll)0 else index,if(s.shoppingAutoScroll)0 else offset)

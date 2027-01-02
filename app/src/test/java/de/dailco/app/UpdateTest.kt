@@ -309,6 +309,14 @@ class UpdateTest {
             .put("daily",daily).put("hourly",hourly).toString()
     }
 
+    @Test fun dailyAmountsDistinguishDryDaysFromMissingValues() {
+        val fixture = JSONObject(weatherFixture())
+        assertNull(parseWeather(fixture.toString()).days.first().precipitationMm)
+        fixture.getJSONObject("daily").put("precipitation_sum", JSONArray("[0,2.4,null,-1]"))
+        assertEquals(listOf(0.0,2.4,null,null,null,null,null),
+            parseWeather(fixture.toString()).days.map { it.precipitationMm })
+    }
+
     @Test fun weatherParsesSevenDaysAndFourCommuteDates() {
         val w=parseWeather(weatherFixture())
         val first=LocalDate.parse("2026-12-27")

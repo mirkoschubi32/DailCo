@@ -1,14 +1,14 @@
 package de.dailco.app
 
 /** Weather categories for the user's personal commute preference, not a road-safety assessment. */
-enum class CommuteWeather(val de:String,val en:String,val icon:String) {
-    SUNNY("Sonnig / klar","Sunny / clear","☀"),
-    PARTLY_CLOUDY("Teils bewölkt","Partly cloudy","⛅"),
-    CLOUDY("Bewölkt","Overcast","☁"),
-    FOG("Nebel","Fog","≋"),
-    RAIN("Regen / Nieselregen","Rain / drizzle","☔"),
-    SNOW("Schnee","Snow","❄"),
-    THUNDERSTORM("Gewitter","Thunderstorm","⛈");
+enum class CommuteWeather(val de:String,val en:String,val iconCode:Int) {
+    SUNNY("Sonnig / klar","Sunny / clear",0),
+    PARTLY_CLOUDY("Teils bewölkt","Partly cloudy",2),
+    CLOUDY("Bewölkt","Overcast",3),
+    FOG("Nebel","Fog",45),
+    RAIN("Regen / Nieselregen","Rain / drizzle",61),
+    SNOW("Schnee","Snow",73),
+    THUNDERSTORM("Gewitter","Thunderstorm",95);
     companion object {
         fun fromCode(code:Int):CommuteWeather?=when(code){
             0->SUNNY

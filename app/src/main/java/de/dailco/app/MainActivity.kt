@@ -7,6 +7,8 @@ import android.net.Uri
 import android.os.Bundle
 import android.provider.CalendarContract
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
@@ -109,7 +111,22 @@ class MainActivity: ComponentActivity() {
         }
         setContent {
             val ready=startup.getOrNull()
-            if(ready!=null)DailCo(store,ready.second,mailStore,mailRepo,resumeCount,foreground,ready.first)
+            if (ready != null) {
+                val prefs = remember { getSharedPreferences("onboarding", MODE_PRIVATE) }
+                val approvalKey = "onlineFeaturesAcceptedV1"
+                var accepted by remember { mutableStateOf(prefs.getBoolean(approvalKey, false)) }
+                if (accepted) DailCo(store,ready.second,mailStore,mailRepo,resumeCount,foreground,ready.first)
+                else {
+                    val initial = ready.first
+                    val dark = when(initial.theme) { "dark" -> true; "light" -> false; else -> isSystemInDarkTheme() }
+                    MaterialTheme(colorScheme=if(dark) darkColors else lightColors) {
+                        Welcome(initial, onDecline = { finish() }) {
+                            prefs.edit().putBoolean(approvalKey, true).apply()
+                            accepted = true
+                        }
+                    }
+                }
+            }
             else MaterialTheme(colorScheme=if(isSystemInDarkTheme())darkColors else lightColors){
                 Surface(Modifier.fillMaxSize()){
                     Column(Modifier.systemBarsPadding().padding(24.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
@@ -521,7 +538,7 @@ private fun DailCo(store:SettingsStore,repo:DataRepository,mailStore:MailAccount
                                     }
                                     HorizontalPager(state=pager,verticalAlignment=Alignment.Top,modifier=Modifier.fillMaxWidth()){page->
                                         Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(8.dp)){
-                                            WeatherCardContent(s,if(page==0)s.location else s.secondLocation,if(page==0)weather else weather2,now,onWeekly,onHourly,onSettings)
+                                            WeatherCardContent(s,if(page==0)s.location else s.secondLocation,if(page==0)weather else weather2,now,onWeekly,onHourly,onSettings,pager.currentPage==page)
                                         }
                                     }
                                 }
@@ -534,32 +551,35 @@ private fun DailCo(store:SettingsStore,repo:DataRepository,mailStore:MailAccount
                                         val w=data.data
                                         val weatherToday=w.localDate(now.toInstant())
                                         val forecastDay=weatherToday.plusDays(commuteOffset.toLong())
-                                        CommuteDayPicker(s,commuteOffset){commuteOffset=it}
-                                        Text(forecastDay.format(DateTimeFormatter.ofPattern("EEEE, dd.MM.yyyy",s.locale())),style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.SemiBold)
-                                        for((index,trip) in listOf(
-                                            Triple(s.tr("Hinfahrt","Outbound"),s.commuteThere,s.commuteThereMinutes),
-                                            Triple(s.tr("Rückfahrt","Return"),s.commuteBack,s.commuteBackMinutes)).withIndex()) {
-                                            val (label,time,minutes)=trip
-                                            if(index>0)HorizontalDivider(Modifier.padding(vertical=3.dp))
-                                            val ride=w.rideForecast(forecastDay,LocalTime.parse(time),minutes)
-                                            val hour=ride.departure
-                                            val clock=DateTimeFormatter.ofPattern("HH:mm")
-                                            val end=ride.end.format(clock)+if(ride.end.toLocalDate()!=forecastDay)" (+1)" else ""
-                                            Row(verticalAlignment=Alignment.CenterVertically) {
-                                                Text(s.commuteMode.icon,fontSize=24.sp);Spacer(Modifier.width(10.dp))
-                                                Column(Modifier.weight(1f)) {
-                                                    Text("$label · $time–$end",fontWeight=FontWeight.SemiBold)
-                                                    Text("${symbol(ride.code,w.isDayAt(ride.start))} ${number(hour?.temp ?: Double.NaN)} °C · ${number(hour?.wind ?: Double.NaN)} km/h")
-                                                    Text(s.tr("Regen ","Rain ")+risk(ride.maxRain),
-                                                        color=if(ride.maxRain>=50)MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
-                                                    if(!ride.complete) Text(s.tr("Vorhersage für Fahrtzeitraum unvollständig","Incomplete forecast for ride"),style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.error)
+                                        WeatherMotion(active = true) {
+                                            CommuteDayPicker(s,commuteOffset){commuteOffset=it}
+                                            Text(forecastDay.format(DateTimeFormatter.ofPattern("EEEE, dd.MM.yyyy",s.locale())),style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.SemiBold)
+                                            for((index,trip) in listOf(
+                                                Triple(s.tr("Hinfahrt","Outbound"),s.commuteThere,s.commuteThereMinutes),
+                                                Triple(s.tr("Rückfahrt","Return"),s.commuteBack,s.commuteBackMinutes)).withIndex()) {
+                                                val (label,time,minutes)=trip
+                                                if(index>0)HorizontalDivider(Modifier.padding(vertical=3.dp))
+                                                val ride=w.rideForecast(forecastDay,LocalTime.parse(time),minutes)
+                                                val hour=ride.departure
+                                                val clock=DateTimeFormatter.ofPattern("HH:mm")
+                                                val end=ride.end.format(clock)+if(ride.end.toLocalDate()!=forecastDay)" (+1)" else ""
+                                                Row(verticalAlignment=Alignment.CenterVertically) {
+                                                    Text(s.commuteMode.icon,fontSize=24.sp);Spacer(Modifier.width(10.dp))
+                                                    Column(Modifier.weight(1f)) {
+                                                        Text("$label · $time–$end",fontWeight=FontWeight.SemiBold)
+                                                        Row(verticalAlignment=Alignment.CenterVertically, horizontalArrangement=Arrangement.spacedBy(4.dp)) {
+                                                            WeatherIcon(ride.code, w.isDayAt(ride.start), 26.dp, weatherDescription(ride.code,s))
+                                                            Text("${number(hour?.temp ?: Double.NaN)} °C · ${number(hour?.wind ?: Double.NaN)} km/h")
+                                                        }
+                                                        Text(s.tr("Regen ","Rain ")+risk(ride.maxRain),
+                                                            color=if(ride.maxRain>=50)MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
+                                                        if(!ride.complete) Text(s.tr("Vorhersage für Fahrtzeitraum unvollständig","Incomplete forecast for ride"),style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.error)
+                                                    }
+                                                    Spacer(Modifier.width(6.dp))
+                                                    CommuteStatusIcon(s,commuteSuitability(ride,s.allowedCommuteWeather,s.commuteMinTemp,data.offline))
                                                 }
-                                                Spacer(Modifier.width(6.dp))
-                                                CommuteStatusIcon(s,commuteSuitability(ride,s.allowedCommuteWeather,s.commuteMinTemp,data.offline))
                                             }
                                         }
-
-
                                         DataStamp(data,s,"Open-Meteo")
                                     }
                                 }
@@ -814,10 +834,10 @@ private fun DailCo(store:SettingsStore,repo:DataRepository,mailStore:MailAccount
     if(source=="Market Data: Kraken")KrakenSource()
     Text((if(source=="Open-Meteo"||source=="Market Data: Kraken")stamp else "$source · $stamp")+if(data.offline)" · "+s.tr("Zwischenspeicher / teilweise offline","Cached / partly offline") else "",style=MaterialTheme.typography.labelSmall,color=if(data.offline)MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
 }
-private fun risk(i:Int)=if(i<0)"—" else "$i %"
-private fun number(v:Double)=if(v.isFinite())v.roundToInt().toString() else "—"
-internal fun symbol(c:Int,isDay:Boolean=true)=when(c){0->if(isDay)"☀" else "🌙✨";1,2->if(isDay)"⛅" else "🌙☁";3->"☁";45,48->"≋";in 51..67,in 80..82->"☔";in 71..77,85,86->"❄";in 95..99->"⛈";else->"·"}
-private fun weatherDescription(c:Int,s:Settings)=when(c){0->s.tr("Sonnig","Clear");1,2->s.tr("Teils bewölkt","Partly cloudy");3->s.tr("Bewölkt","Overcast");45,48->s.tr("Nebel","Fog");in 51..67,in 80..82->s.tr("Regen","Rain");in 71..77,85,86->s.tr("Schnee","Snow");in 95..99->s.tr("Gewitter","Thunderstorm");else->s.tr("Wetter","Weather")}
+internal fun risk(i:Int)=if(i<0)"—" else "$i %"
+internal fun number(v:Double)=if(v.isFinite())v.roundToInt().toString() else "—"
+internal fun symbol(c:Int,isDay:Boolean=true)=when(c){0->if(isDay)"☀" else "🌙✨";1,2->if(isDay)"⛅" else "🌙☁";3->"☁";45,48->"≋";in 51..67,in 80..82->"🌧";in 71..77,85,86->"❄";in 95..99->"⛈";else->"·"}
+internal fun weatherDescription(c:Int,s:Settings)=when(c){-1->s.tr("Keine Daten","No data");0->s.tr("Sonnig","Clear");1,2->s.tr("Teils bewölkt","Partly cloudy");3->s.tr("Bewölkt","Overcast");45,48->s.tr("Nebel","Fog");in 51..67,in 80..82->s.tr("Regen","Rain");in 71..77,85,86->s.tr("Schnee","Snow");in 95..99->s.tr("Gewitter","Thunderstorm");else->s.tr("Wetter","Weather")}
 @Composable private fun EventLine(e:Event,s:Settings) {
     val date=eventDate(e)
     val today=LocalDate.now()
@@ -1069,7 +1089,7 @@ private fun SettingsScreen(
                 Text(s.tr("Wunschbedingungen für den Fahrt-Smiley","Preferred conditions for the ride smiley"),fontWeight=FontWeight.SemiBold)
                 Text(s.tr("Erlaubte Wetterarten auswählen. Alle Wetterwerte im Fahrtzeitraum müssen den Wunschbedingungen entsprechen. Die Regenwahrscheinlichkeit wird zusätzlich angezeigt.","Select allowed weather types. All hourly values during the ride must meet these preferences. Rain probability is shown separately."),style=MaterialTheme.typography.bodySmall)
                 CommuteWeather.entries.forEach{type->
-                    CheckRow(type.icon+" "+s.tr(type.de,type.en),type in s.allowedCommuteWeather){checked->
+                    CheckRow(s.tr(type.de,type.en),type in s.allowedCommuteWeather,weather=type){checked->
                         onChange(s.copy(allowedCommuteWeather=if(checked)s.allowedCommuteWeather+type else s.allowedCommuteWeather-type))
                     }
                 }
@@ -1081,7 +1101,14 @@ private fun SettingsScreen(
                 }
                 Slider(value=s.commuteMinTemp.toFloat(),onValueChange={onChange(s.copy(commuteMinTemp=it.roundToInt().coerceIn(MIN_COMMUTE_TEMP,MAX_COMMUTE_TEMP)))},
                     valueRange=MIN_COMMUTE_TEMP.toFloat()..MAX_COMMUTE_TEMP.toFloat(),steps=MAX_COMMUTE_TEMP-MIN_COMMUTE_TEMP-1)
-                Text(s.tr("🙂 passend · 🙁 nicht passend · ? Daten fehlen/online nicht verfügbar. Das Symbol bewertet persönliche Wetterwünsche, nicht die Verkehrssicherheit.","🙂 matches · 🙁 does not match · ? missing/stale data. The symbol rates personal weather preferences, not road safety."),style=MaterialTheme.typography.bodySmall)
+                Row(verticalAlignment=Alignment.CenterVertically, horizontalArrangement=Arrangement.spacedBy(5.dp)) {
+                    CommuteFace(matches=true, size=18.dp)
+                    Text(s.tr("passend","matches"),style=MaterialTheme.typography.bodySmall)
+                    Spacer(Modifier.width(6.dp))
+                    CommuteFace(matches=false, size=18.dp)
+                    Text(s.tr("nicht passend","does not match"),style=MaterialTheme.typography.bodySmall)
+                }
+                Text(s.tr("? Daten fehlen oder sind veraltet. Das Symbol bewertet persönliche Wetterwünsche, nicht die Verkehrssicherheit.","? Missing or stale data. The symbol rates personal weather preferences, not road safety."),style=MaterialTheme.typography.bodySmall)
                 HorizontalDivider()
                 CheckRow(s.tr("7-Tage-Vorhersage anzeigen","Show 7-day forecast"),s.showWeeklyForecast){onChange(s.copy(showWeeklyForecast=it))}
                 CheckRow(s.tr("36-Stunden-Verlauf anzeigen","Show 36-hour forecast"),s.showHourlyForecast){onChange(s.copy(showHourlyForecast=it))}
@@ -1192,6 +1219,9 @@ private fun SettingsScreen(
                 ListHeightControl(s,s.tr("Höhe der E-Mail-Liste","Email list height"),s.mailListHeight){onChange(s.copy(mailListHeight=it))}
             }
             if(section==SettingsSection.ABOUT)Panel(s.tr("Über die App","About")){
+                var showNotices by remember { mutableStateOf(false) }
+                TextButton(onClick={showNotices=true}) { Text(s.tr("Datenschutz und Hinweise","Privacy and notices")) }
+                if(showNotices) Welcome(s) { showNotices=false }
                 Text("DailCo ${BuildConfig.VERSION_NAME}",style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold)
                 Text(s.tr(ABOUT_DESCRIPTION_DE,ABOUT_DESCRIPTION_EN))
                 PrivacyCard(s,onClearCache)
@@ -1281,8 +1311,11 @@ private fun SettingsScreen(
         CommuteSuitability.NO_MATCH->s.tr("Wetter entspricht nicht den Wunschbedingungen","Weather does not match preferred conditions")
         CommuteSuitability.UNKNOWN->s.tr("Bewertung nicht verfügbar","Rating unavailable")
     }
-    val icon=when(status){CommuteSuitability.MATCH->"🙂";CommuteSuitability.NO_MATCH->"🙁";CommuteSuitability.UNKNOWN->"?"}
-    Text(icon,fontSize=30.sp,modifier=Modifier.semantics{contentDescription=label},color=if(status==CommuteSuitability.UNKNOWN)MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface)
+    if (status == CommuteSuitability.UNKNOWN) {
+        Text("?",fontSize=30.sp,modifier=Modifier.semantics{contentDescription=label},color=MaterialTheme.colorScheme.onSurfaceVariant)
+    } else {
+        CommuteFace(status == CommuteSuitability.MATCH, label)
+    }
 }
 
 @Composable private fun DurationField(s:Settings,label:String,minutes:Int,onChange:(Int)->Unit) {
@@ -1292,9 +1325,13 @@ private fun SettingsScreen(
         keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number),
         supportingText={Text(s.tr("1–180 Minuten","1–180 minutes"))},isError=!validCommuteDuration(minutes))
 }
-@Composable private fun CheckRow(label:String,checked:Boolean,onChange:(Boolean)->Unit) {
+@Composable private fun CheckRow(label:String,checked:Boolean,weather:CommuteWeather?=null,onChange:(Boolean)->Unit) {
     Row(verticalAlignment=Alignment.CenterVertically,modifier=Modifier.fillMaxWidth()){
         Checkbox(checked=checked,onCheckedChange=onChange)
+        if (weather != null) {
+            WeatherIcon(weather.iconCode, daylight = true, size = 21.dp)
+            Spacer(Modifier.width(6.dp))
+        }
         Text(label,Modifier.weight(1f),style=MaterialTheme.typography.bodyMedium)
     }
 }
@@ -1359,83 +1396,83 @@ private fun CommuteDayPicker(s:Settings,offset:Int,onSelect:(Int)->Unit) {
 
 @Composable
 private fun WeatherCardContent(s:Settings,location:Location?,forecast:Load<Cached<Weather>>,now:ZonedDateTime,
-                               onWeekly:(Boolean)->Unit,onHourly:(Boolean)->Unit,onSettings:()->Unit){
+                               onWeekly:(Boolean)->Unit,onHourly:(Boolean)->Unit,onSettings:()->Unit,active:Boolean=true){
     if(location==null){
         EmptyAction(s.tr("Noch kein Wetterstandort gewählt.","No weather location selected."),s.tr("Ort auswählen","Select location"),onSettings)
         return
     }
-    Text(location.name,style=MaterialTheme.typography.labelLarge)
-    Status(forecast,s)
-    forecast.data?.let{data->
-        val w=data.data
-        val today=w.localDate(now.toInstant())
-        val d=w.dayOn(today)
-        val remaining=w.remainingRain(now.toInstant())
-        Text("${symbol(w.code,w.isDayAt(w.observedAt ?: now.withZoneSameInstant(w.zone).toLocalDateTime()))}  ${number(w.now)} °C",style=MaterialTheme.typography.displaySmall,fontWeight=FontWeight.SemiBold)
-        Text(weatherDescription(w.code,s)+(if(d!=null)" · ${number(d.low)} – ${number(d.high)} °C" else ""))
-        Text(s.tr("Regen","Rain")+" "+risk(remaining.maxRain)+if(!remaining.complete)s.tr(" (unvollständig)"," (incomplete)") else "")
-        Text(s.tr("Wind","Wind")+" ${number(w.wind)} km/h")
-        HorizontalDivider()
-        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(12.dp)){
-            Column(Modifier.weight(1f)){
-                Text("🌅 "+s.tr("Sonnenaufgang","Sunrise"),style=MaterialTheme.typography.labelMedium)
-                Text(d?.sunrise?.format(DateTimeFormatter.ofPattern("HH:mm")) ?: "—",style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold)
+    WeatherMotion(active && forecast.data != null) {
+        Text(location.name,style=MaterialTheme.typography.labelLarge)
+        Status(forecast,s)
+        forecast.data?.let{data->
+            val w=data.data
+            val today=w.localDate(now.toInstant())
+            val d=w.dayOn(today)
+            val remaining=w.remainingRain(now.toInstant())
+            Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)) {
+                WeatherIcon(w.code,w.isDayAt(w.observedAt ?: now.withZoneSameInstant(w.zone).toLocalDateTime()),48.dp,weatherDescription(w.code,s))
+                Text("${number(w.now)} °C",style=MaterialTheme.typography.displaySmall,fontWeight=FontWeight.SemiBold)
             }
-            Column(Modifier.weight(1f)){
-                Text("🌇 "+s.tr("Sonnenuntergang","Sunset"),style=MaterialTheme.typography.labelMedium)
-                Text(d?.sunset?.format(DateTimeFormatter.ofPattern("HH:mm")) ?: "—",style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold)
+            Text(weatherDescription(w.code,s)+(if(d!=null)" · ${number(d.low)} – ${number(d.high)} °C" else ""))
+            Text(s.tr("Regen","Rain")+" "+risk(remaining.maxRain)+if(!remaining.complete)s.tr(" (unvollständig)"," (incomplete)") else "")
+            Text(s.tr("Wind","Wind")+" ${number(w.wind)} km/h")
+            HorizontalDivider()
+            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(12.dp)){
+                Column(Modifier.weight(1f)){
+                    SunHorizonLabel(rising = true, label = s.tr("Sonnenaufgang", "Sunrise"))
+                    Text(d?.sunrise?.format(DateTimeFormatter.ofPattern("HH:mm")) ?: "—",style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold)
+                }
+                Column(Modifier.weight(1f)){
+                    SunHorizonLabel(rising = false, label = s.tr("Sonnenuntergang", "Sunset"))
+                    Text(d?.sunset?.format(DateTimeFormatter.ofPattern("HH:mm")) ?: "—",style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold)
+                }
             }
-        }
-        Text(s.tr("Aktuelles Wetter (Ortszeit): ","Current weather (local time): ")+(w.observedAt?.format(DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm")) ?: "—"),style=MaterialTheme.typography.labelSmall)
-        HorizontalDivider()
-        Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
-            Text(s.tr("Nächste 36 Stunden","Next 36 hours"),Modifier.weight(1f),style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.SemiBold)
-            Switch(checked=s.showHourlyForecast,onCheckedChange=onHourly,modifier=Modifier.semantics{contentDescription=s.tr("36-Stunden-Verlauf anzeigen","Show 36-hour forecast")})
-        }
-        if(s.showHourlyForecast){
-            val hours=w.upcomingHours(now.toInstant())
-            if(hours.isEmpty())Text(s.tr("Keine Stundendaten","No hourly data"))
-            else LazyRow(horizontalArrangement=Arrangement.spacedBy(6.dp),state=rememberLazyListState()){
-                items(hours){hour->
-                    Column(Modifier.width(75.dp).padding(vertical=4.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(3.dp)){
-                        Text(hour.time.format(DateTimeFormatter.ofPattern("EE HH:mm",s.locale())),style=MaterialTheme.typography.labelMedium,fontWeight=FontWeight.Bold)
-                        Text(symbol(hour.code,w.isDayAt(hour.time)),fontSize=22.sp)
-                        Text("${number(hour.temp)} °C",style=MaterialTheme.typography.bodyMedium)
-                        Text("☔ "+risk(hour.rain),style=MaterialTheme.typography.labelSmall)
-                        Text("${number(hour.wind)} km/h",style=MaterialTheme.typography.labelSmall)
+            Text(s.tr("Aktuelles Wetter (Ortszeit): ","Current weather (local time): ")+(w.observedAt?.format(DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm")) ?: "—"),style=MaterialTheme.typography.labelSmall)
+            HorizontalDivider()
+            Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+                Text(s.tr("Nächste 36 Stunden","Next 36 hours"),Modifier.weight(1f),style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.SemiBold)
+                Switch(checked=s.showHourlyForecast,onCheckedChange=onHourly,modifier=Modifier.semantics{contentDescription=s.tr("36-Stunden-Verlauf anzeigen","Show 36-hour forecast")})
+            }
+            if(s.showHourlyForecast){
+                val hours=w.upcomingHours(now.toInstant())
+                if(hours.isEmpty())Text(s.tr("Keine Stundendaten","No hourly data"))
+                else {
+                    val hourlyState = rememberLazyListState()
+                    val dayFormat = remember(s.language) { DateTimeFormatter.ofPattern("EEE dd.MM.", s.locale()) }
+                    val hourFormat = remember(s.language) { DateTimeFormatter.ofPattern("HH:mm", s.locale()) }
+                    val firstHour = hours[hourlyState.firstVisibleItemIndex.coerceAtMost(hours.lastIndex)]
+                    Text(firstHour.time.format(dayFormat), style=MaterialTheme.typography.titleSmall)
+                    val divider = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f)
+                    LazyRow(Modifier.forecastBoundary(), state=hourlyState) {
+                        itemsIndexed(hours) { index, hour ->
+                            val newDay = index > 0 && hours[index - 1].time.toLocalDate() != hour.time.toLocalDate()
+                            val cell = Modifier.width(81.dp).drawBehind {
+                                if (newDay) {
+                                    val x = if (layoutDirection == androidx.compose.ui.unit.LayoutDirection.Ltr) 0f else size.width
+                                    drawLine(divider, Offset(x, 0f), Offset(x, size.height), 1.5.dp.toPx())
+                                }
+                            }.padding(horizontal=3.dp, vertical=4.dp)
+                            Column(cell,horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(3.dp)){
+                                Text(hour.time.format(hourFormat),style=MaterialTheme.typography.labelMedium,fontWeight=FontWeight.Bold)
+                                WeatherIcon(hour.code,w.isDayAt(hour.time),30.dp,weatherDescription(hour.code,s))
+                                Text("${number(hour.temp)} °C",style=MaterialTheme.typography.bodyMedium)
+                                Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(3.dp)) {
+                                    RainProbabilityIcon(s.tr("Regenwahrscheinlichkeit","Rain probability"))
+                                    Text(risk(hour.rain),style=MaterialTheme.typography.labelSmall)
+                                }
+                                Text("${number(hour.wind)} km/h",style=MaterialTheme.typography.labelSmall)
+                            }
+                        }
                     }
                 }
             }
-        }
-        HorizontalDivider()
-        Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
-            Text(s.tr("7-Tage-Vorhersage","7-day forecast"),Modifier.weight(1f),style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.SemiBold)
-            Switch(checked=s.showWeeklyForecast,onCheckedChange=onWeekly,modifier=Modifier.semantics{contentDescription=s.tr("7-Tage-Vorhersage anzeigen","Show 7-day forecast")})
-        }
-        if(s.showWeeklyForecast)WeeklyForecast(w,today,s)
-        DataStamp(data,s,"Open-Meteo")
-    }
-}
-
-@Composable
-private fun WeeklyForecast(w:Weather,today:LocalDate,s:Settings) {
-    val color=MaterialTheme.colorScheme.onSurfaceVariant
-    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(4.dp)) {
-        Text(s.tr("Tag","Day"),Modifier.weight(1.4f),style=MaterialTheme.typography.labelSmall,color=color)
-        Text(s.tr("Min. / Max.","Low / high"),Modifier.weight(1.15f),style=MaterialTheme.typography.labelSmall,color=color,textAlign=TextAlign.End)
-        Text(s.tr("Niederschl.","Precip."),Modifier.weight(0.85f),style=MaterialTheme.typography.labelSmall,color=color,textAlign=TextAlign.End)
-    }
-    for(offset in 0L..6L) {
-        val date=today.plusDays(offset)
-        val day=w.dayOn(date)
-        HorizontalDivider()
-        Row(Modifier.fillMaxWidth().padding(vertical=2.dp),horizontalArrangement=Arrangement.spacedBy(4.dp),verticalAlignment=Alignment.CenterVertically) {
-            Column(Modifier.weight(1.4f)) {
-                Text(if(offset==0L)s.tr("Heute","Today")+" · "+date.format(DateTimeFormatter.ofPattern("dd.MM.")) else date.format(DateTimeFormatter.ofPattern("EEE, dd.MM.",s.locale())),style=MaterialTheme.typography.bodyMedium,fontWeight=FontWeight.Medium)
-                Text(if(day==null)s.tr("Keine Daten","No data") else symbol(day.code)+" "+weatherDescription(day.code,s),style=MaterialTheme.typography.labelSmall,color=color)
+            HorizontalDivider()
+            Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+                Text(s.tr("7-Tage-Vorhersage","7-day forecast"),Modifier.weight(1f),style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.SemiBold)
+                Switch(checked=s.showWeeklyForecast,onCheckedChange=onWeekly,modifier=Modifier.semantics{contentDescription=s.tr("7-Tage-Vorhersage anzeigen","Show 7-day forecast")})
             }
-            Text(if(day==null)"—" else "${number(day.low)} / ${number(day.high)} °C",Modifier.weight(1.15f),style=MaterialTheme.typography.bodyMedium,textAlign=TextAlign.End)
-            Text(risk(day?.risk ?: -1),Modifier.weight(0.85f),style=MaterialTheme.typography.bodyMedium,textAlign=TextAlign.End,color=color)
+            if(s.showWeeklyForecast)WeeklyForecast(w,today,s)
+            DataStamp(data,s,"Open-Meteo")
         }
     }
 }

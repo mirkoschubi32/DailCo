@@ -96,16 +96,16 @@ internal fun WeatherQuotaCard(s:Settings,repo:DataRepository){
         }
         Text("$endpoint · HTTP ${response.status} · ${date(response.time)}",style=MaterialTheme.typography.bodySmall)
     }
-    QuotaHeaderRow("X-RateLimit-Limit",s.tr("Geltendes Abruflimit","Applicable request limit"),response?.limit ?: missing)
-    QuotaHeaderRow("X-RateLimit-Remaining",s.tr("Verbleibendes Kontingent","Remaining allowance"),response?.remaining ?: missing)
-    QuotaHeaderRow("X-RateLimit-Reset",s.tr("Zeitpunkt der Rücksetzung","Reset time"),date(response?.resetAt))
-    QuotaHeaderRow("Retry-After",s.tr("Wartezeit nach einer Ablehnung","Wait time after rejection"),
+    QuotaHeaderRow(s.tr("Geltendes Abruflimit","Applicable request limit"),response?.limit ?: missing)
+    QuotaHeaderRow(s.tr("Verbleibendes Kontingent","Remaining allowance"),response?.remaining ?: missing)
+    QuotaHeaderRow(s.tr("Zeitpunkt der Rücksetzung","Reset time"),date(response?.resetAt))
+    QuotaHeaderRow(s.tr("Wartezeit nach einer Ablehnung","Wait time after rejection"),
         response?.let { info -> info.retryAt?.let { deadline ->
             val seconds=((deadline-info.time).coerceAtLeast(0L)+999L)/1000L
             "$seconds s · "+date(deadline)
         } } ?: missing)
     response?.windowSeconds?.let { window ->
-        QuotaHeaderRow("X-RateLimit-Window",s.tr("Zeitfenster","Time window"),"$window s")
+        QuotaHeaderRow(s.tr("Zeitfenster","Time window"),"$window s")
     }
     data?.blockedUntil?.takeIf{it>0L}?.let { until ->
         Text(s.tr("Lokale Abrufpause bis: ","Local request pause until: ")+
@@ -119,9 +119,8 @@ internal fun WeatherQuotaCard(s:Settings,repo:DataRepository){
 }
 
 @Composable
-private fun QuotaHeaderRow(header:String,label:String,value:String){
+private fun QuotaHeaderRow(label:String,value:String){
     Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(2.dp)){
-        Text(header,style=MaterialTheme.typography.bodySmall,fontWeight=FontWeight.SemiBold)
         Text(label,style=MaterialTheme.typography.bodySmall)
         Text(value,style=MaterialTheme.typography.bodyMedium,fontWeight=FontWeight.SemiBold)
     }

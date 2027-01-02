@@ -8,22 +8,22 @@ Hier sammeln wir Ideen und verfolgen die Arbeit an jeder Version bis zur Veröff
 
 | Vorhaben | Status |
 | --- | --- |
-| [Einkaufsliste](#einkaufsliste) | 📋 Vorgemerkt |
-| [Wetter](#wetter) | 📋 Vorgemerkt |
-| [Rechtliche Hinweise und Erststartdialog](#rechtliche-hinweise-und-erststartdialog) | 📋 Vorgemerkt |
+| [Einkaufsliste](#einkaufsliste) | 🧪 In der Testphase |
+| [Wetter](#wetter) | 🧪 In der Testphase |
+| [Rechtliche Hinweise und Erststartdialog](#rechtliche-hinweise-und-erststartdialog) | 🧪 In der Testphase |
 
 ### Einkaufsliste
 
-Über der Einkaufsliste lässt sich die gewünschte Kategorie mit einer Wischbewegung auswählen.
+Die Kategorienleiste lässt sich unabhängig von der Einkaufsliste horizontal durchblättern.
 
-- [ ] Die horizontale Leiste zeigt die sichtbaren Gruppen in Listenreihenfolge, einschließlich „Markiert“ und „Ohne Kategorie“, sofern vorhanden.
-- [ ] Beim Wischen nach links oder rechts wird die ausgewählte Kategorie hervorgehoben. Die Liste scrollt zur passenden Überschrift.
-- [ ] Der Wechsel lässt alle bisherigen Einträge sichtbar und behält eine laufende Suche bei.
+- [x] Die horizontale Leiste zeigt die sichtbaren Gruppen in Listenreihenfolge, einschließlich „Markiert“ und „Ohne Kategorie“, sofern vorhanden.
+- [x] Wischen verschiebt nur die Leiste. Antippen springt zur Überschrift. Beim vertikalen Scrollen folgt die Markierung der aktiven Gruppe.
+- [x] Der Wechsel lässt alle bisherigen Einträge sichtbar und behält eine laufende Suche bei. Beim Markieren eines Artikels leert sich die Suche.
 
 ### Wetter
 
-- [ ] In der Wetterkachel den Regenschirm durch eine graue Wolke mit Regentropfen ersetzen, auch bei der stündlichen Regenwahrscheinlichkeit.
-- [ ] Die sichtbaren Wettersymbole beim Aufklappen, beim Wischen durch Stunden oder Standorte und bei weiteren Interaktionen in der Wetterkachel dezent animieren. Die Animation läuft jeweils drei Sekunden und stoppt dann automatisch.
+- [x] Regen erscheint als graue Wolke mit fallenden Tropfen. Alle anderen Wolken sind weiß und auf hellem Hintergrund dezent umrandet.
+- [x] Die sichtbaren Wettersymbole beim Aufklappen, beim Wischen durch Stunden oder Standorte und bei weiteren Interaktionen in der Wetterkachel dezent animieren. Die Animation läuft jeweils drei Sekunden und stoppt dann automatisch.
 
 | Wetter | Animation |
 | --- | --- |
@@ -34,23 +34,41 @@ Hier sammeln wir Ideen und verfolgen die Arbeit an jeder Version bis zur Veröff
 | Gewitter | Ein Blitz leuchtet kurz auf. |
 | Nacht | Sterne funkeln. |
 | Nebel | Nebelschwaden wandern langsam durchs Bild. |
+| Sonnenaufgang | Eine gelbe Sonne steigt über den Horizont. |
+| Sonnenuntergang | Eine orangefarbene Sonne sinkt hinter den Horizont. |
+
+#### Nächste 36 Stunden
+
+- [x] Über der Stundenreihe stehen Wochentag und Datum der ersten sichtbaren Stunde. Die Spalten zeigen nur die Uhrzeit. Eine senkrechte Linie markiert jeden Tageswechsel.
+- [x] Drei kleine, schräge Tropfen neben der Regenwahrscheinlichkeit bleiben statisch.
+- [x] Beim Wischen am Rand der Stunden- oder Wochenansicht bleibt der Standort erhalten.
+
+#### Sieben Tage
 
 Die Vorhersage für sieben Tage orientiert sich an Breezy Weather und erscheint als Karte mit geraden Ecken (Eckenradius 0 dp) im DailCo-Design.
 
-- [ ] Die horizontale Übersicht zeigt Wochentag, Datum und Wettersymbole für Tag und Nacht. Der ausgewählte Tag ist hervorgehoben.
-- [ ] Durchgehende Kurven zeigen die Tageshöchstwerte in **Gelb** und die Tagestiefstwerte in **Blau**. Die Werte stehen direkt an den Kurven. Die Flächen darunter sind dezent eingefärbt.
-- [ ] Die Karte zeigt die Niederschlagswahrscheinlichkeit in Prozent und den Niederschlag als Balken.
-- [ ] Die Ansicht ist im hellen und dunklen Modus lesbar. Auf kleinen Displays lässt sich horizontal durch die Tage wischen.
+- [x] Die horizontale Übersicht zeigt Wochentag, Datum und Wettersymbole für 14 und 02 Uhr Ortszeit. Der ausgewählte Tag ist hervorgehoben.
+- [x] Durchgehende Kurven zeigen die Tageshöchstwerte in **Gelb** und die Tagestiefstwerte in **Blau**. Die Werte stehen direkt an den Kurven. Die Flächen darunter sind dezent eingefärbt.
+- [x] Die Karte zeigt die Niederschlagswahrscheinlichkeit in Prozent und die Tagesmenge in Millimetern als Balken. Fehlende Mengen erscheinen als Strich.
+- [x] Die Ansicht ist im hellen und dunklen Modus lesbar. Auf kleinen Displays lässt sich horizontal durch die Tage wischen.
+
+#### Pendlerwetter und Einstellungen
+
+- [x] Hin- und Rückfahrt verwenden dieselben animierten Wettersymbole wie die Wetterkachel.
+- [x] Randlose Smileys (38 dp) mit kreisförmigen Mundausschnitten zeigen die Bewertung. Grün bedeutet passend, Grau bedeutet nicht passend. Bei fehlenden oder veralteten Daten erscheint ein Fragezeichen.
+- [x] Die Einstellungen zeigen kleine statische Wettersymbole und die passende Smiley-Legende.
+- [x] Bei den Open-Meteo-Serverinformationen bleiben die verständlichen Bezeichnungen und Werte sichtbar. Die technischen HTTP-Feldnamen sind ausgeblendet.
 
 ### Rechtliche Hinweise und Erststartdialog
 
-Die gemeinsame Besprechung ist für den 7. Januar 2027 vorgemerkt. Eine pauschale AGB-Bestätigung ist bisher nicht vorgesehen.
+Die rechtliche Prüfung ist noch offen. Die gemeinsame Besprechung ist für den 7. Januar 2027 vorgemerkt. Eine pauschale AGB-Bestätigung ist bisher nicht vorgesehen.
 
-- [ ] Beim ersten Start einmalig einen Willkommensdialog anzeigen.
-- [ ] In verständlicher Sprache erklären, wie DailCo personenbezogene Daten verarbeitet.
-- [ ] Den GPL-3.0-Lizenzhinweis beibehalten.
-- [ ] Auf externe Datenanbieter hinweisen.
-- [ ] Auf mögliche Ungenauigkeiten der angezeigten Informationen hinweisen.
+- [x] Vor dem ersten automatischen Online-Abruf erscheint der Willkommensdialog. „Einverstanden und weiter“ speichert die Entscheidung auf dem Gerät. „App schließen“ beendet den Start ohne Zustimmung.
+- [x] Unter „Einstellungen → Über die App“ lassen sich die Hinweise erneut lesen.
+- [x] In verständlicher Sprache erklären, wie DailCo personenbezogene Daten verarbeitet.
+- [x] Den GPL-3.0-Lizenzhinweis beibehalten.
+- [x] Auf externe Datenanbieter hinweisen.
+- [x] Auf mögliche Ungenauigkeiten der angezeigten Informationen hinweisen.
 - [ ] Prüfen, ob eine Anbieterkennzeichnung (Impressum) erforderlich ist.
 - [ ] Prüfen, ob und wofür Einwilligungen erforderlich sind.
 
