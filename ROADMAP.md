@@ -31,14 +31,14 @@ Gmail-Konten lassen sich über „Mit Google anmelden“ per OAuth 2.0 verbinden
 
 ### Wetter
 
-- [ ] In der Wetterkachel den Regenschirm durch eine Wolke mit Regentropfen ersetzen, auch bei der stündlichen Regenwahrscheinlichkeit.
+- [ ] In der Wetterkachel den Regenschirm durch eine graue Wolke mit Regentropfen ersetzen, auch bei der stündlichen Regenwahrscheinlichkeit.
 - [ ] Die sichtbaren Wettersymbole beim Aufklappen, beim Wischen durch Stunden oder Standorte und bei weiteren Interaktionen in der Wetterkachel dezent animieren. Die Animation läuft jeweils drei Sekunden und stoppt dann automatisch.
 
 | Wetter | Animation |
 | --- | --- |
 | Sonne | Die Sonnenstrahlen drehen sich leicht. |
 | Bewölkt | Wolken ziehen langsam vorbei. |
-| Regen | Regentropfen fallen aus der Wolke. |
+| Regen | Drei Sekunden lang fallen Regentropfen aus der grauen Wolke. |
 | Schnee | Schneeflocken fallen sanft herab. |
 | Gewitter | Ein Blitz leuchtet kurz auf. |
 | Nacht | Sterne funkeln. |
