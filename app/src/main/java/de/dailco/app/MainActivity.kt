@@ -1238,6 +1238,8 @@ private fun SettingsScreen(
                 Text(s.tr("Bitte keine persönlichen Daten oder Zugangsdaten in Fehlermeldungen veröffentlichen.","Do not publish personal information or credentials in issue reports."),style=MaterialTheme.typography.bodySmall)
                 HorizontalDivider()
                 Text(s.tr("Versionsänderungen","Changelog"),fontWeight=FontWeight.SemiBold)
+                Text("0.9.6",fontWeight=FontWeight.SemiBold)
+                Text(s.tr("Kategorienavigation und Suche in der Einkaufsliste, animierte Wettersymbole, Tageswechsel im Stundenverlauf, neue Wochenansicht, Pendlerbewertung und Startdialog.","Shopping category navigation and search, animated weather icons, hourly date changes, a new weekly chart, commute ratings and a welcome dialog."))
                 Text("0.9.5",fontWeight=FontWeight.SemiBold)
                 Text(s.tr("Wetter-Zwischenspeicher, Abrufpause, manuelle Grundeinstellung und Serverinformationen zu Open-Meteo-Abrufen.","Weather cache, request cooldown, manual refresh default and Open-Meteo response metadata."))
                 Text("0.9.4",fontWeight=FontWeight.SemiBold)

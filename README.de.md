@@ -6,7 +6,9 @@
 
 DailCo ist eine native Android-Anwendung, die häufig benötigte Informationen und Werkzeuge zur persönlichen Organisation in einem individuell konfigurierbaren Dashboard vereint. Ziel des Projekts ist es, den Alltag mit möglichst wenigen Bedienungsschritten übersichtlich zu gestalten und persönliche Daten nach Möglichkeit auf dem Gerät zu halten.
 
-**Aktuelle Entwicklungsversion:** 0.9.5 · **Android:** ab 8.0 (API 26) · **Sprachen:** Deutsch und Englisch
+**Aktuelle Entwicklungsversion:** 0.9.6 · **Android:** ab 8.0 (API 26) · **Sprachen:** Deutsch und Englisch
+
+[APK-Versionen auf GitHub](https://github.com/mirkoschubi32/DailCo/releases)
 
 ## Screenshots
 

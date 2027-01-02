@@ -5,7 +5,7 @@ import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 
 // 90% of the documented free-service limits, in deliberately conservative whole units.
-// The seven-day forecast requests 13 variable entries; reserve 2 units, search 1.
+// The seven-day forecast requests 14 variable entries; reserve 2 units, search 1.
 internal const val WEATHER_REQUEST_UNITS = 2
 internal const val GEOCODING_REQUEST_UNITS = 1
 internal data class QuotaWindow(val durationMs: Long, val limit: Int)

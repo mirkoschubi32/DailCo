@@ -8,7 +8,7 @@ This file records the development history of DailCo, consolidated from the origi
 
 - Gmail: add “Mit Google anmelden” via OAuth 2.0 with Google account selection, automatic server setup, secure token storage and automatic refresh. No manual app password required for this option. Keep existing manual IMAP sign-in available.
 
-## 0.9.6 (unreleased)
+## 0.9.6 (pre-release, version code 16)
 
 - Shopping list: swipe through visible categories independently of the list, including Marked and Uncategorized. Tap a category to jump to its heading. Vertical scrolling highlights the current group. Navigation preserves the search, and marking an item clears it.
 - Weather icons: added three-second animations for sunshine, clouds, rain, snow, thunderstorms, stars and fog on expansion and interaction. Rain clouds are grey and other clouds are white. A yellow sun rises and an orange sun sets at the horizon.

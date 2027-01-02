@@ -2,7 +2,7 @@
 
 [README](README.md) · [Deutsch](README.de.md) · [Changelog](CHANGELOG.md) · [Privacy](PRIVACY.md)
 
-This guide applies to DailCo 0.9.5. Build from the project root (the directory containing `settings.gradle.kts` and `gradlew`).
+This guide applies to DailCo 0.9.6. Build from the project root (the directory containing `settings.gradle.kts` and `gradlew`).
 
 ## Requirements
 
@@ -17,7 +17,7 @@ This guide applies to DailCo 0.9.5. Build from the project root (the directory c
 | Java/Kotlin bytecode target | 17 |
 | UI | Jetpack Compose UI/Foundation 1.8.2, Material3 1.3.2 |
 | Application ID | `de.dailco.app` |
-| Version | `0.9.5`, version code `15` |
+| Version | `0.9.6`, version code `16` |
 
 Use a compatible Android Studio version or command-line Android SDK tools. Internet access is generally required for the initial Gradle distribution and dependency downloads; the build does not require a DailCo account or an Android Google account. Make sure the Android SDK is installed and available to Gradle via local configuration or environment variables. Do not commit `local.properties`.
 

@@ -2,11 +2,15 @@
 
 [Deutsch](#datenschutz--verständlich-erklärt) · [English](#privacy--in-plain-language) · [README](README.md) · [Build guide](BUILDING.md)
 
-**DailCo 0.9.5.** Diese Beschreibung dokumentiert die Implementierung. Bei Releases sind die tatsächliche APK, Anbieterbedingungen und gegebenenfalls erforderliche Herausgeber-/Datenschutzangaben zu prüfen. Keine Sicherheits- oder Rechtszertifizierung.
+**DailCo 0.9.6.** Diese Beschreibung dokumentiert die Implementierung. Bei Releases sind die tatsächliche APK, Anbieterbedingungen und gegebenenfalls erforderliche Herausgeber-/Datenschutzangaben zu prüfen. Keine Sicherheits- oder Rechtszertifizierung.
 
 ## Datenschutz – verständlich erklärt
 
 DailCo ist so aufgebaut, dass du möglichst viele Funktionen ohne Registrierung und ohne Weitergabe persönlicher Daten nutzen kannst. Es gibt keinen DailCo-Server, keine integrierten Werbe-, Analyse- oder Absturzmeldedienste und keine Pflicht zur Anmeldung bei Google oder OpenAI. ChatGPT unterstützt die Entwicklung, ist aber nicht in der App eingebunden.
+
+### Beim ersten Start
+
+„Einverstanden und weiter“ speichert deine Entscheidung lokal, bis du die App-Daten löschst oder DailCo deinstallierst. „App schließen“ beendet den Start. Automatische Abrufe beginnen erst nach der Bestätigung. Bei einer Neuinstallation ist unter anderem das Bitcoin-Modul aktiv und kann sofort Kraken kontaktieren. Unter Einstellungen kannst du einzelne Module deaktivieren. Einklappen allein stoppt keine Abrufe. Wetter und Pendlerwetter teilen sich die erste Wetterquelle. Die gemeinsame Bestätigung lässt sich in dieser Version nicht separat zurücksetzen.
 
 ### Welche Informationen verlassen mein Smartphone?
 
@@ -58,13 +62,15 @@ Open-Meteo bietet die kostenlose gehostete API unter Bedingungen für nicht komm
 | 60 Minuten | 5.000 | 4.500 |
 | 24 Stunden | 10.000 | 9.000 |
 
-Eine Wetterabfrage mit den derzeit 13 Variableneinträgen reserviert vorsorglich zwei Einheiten. Eine Ortssuche reserviert eine Einheit. Vor dem Netzwerkzugriff wird die Reservierung lokal gespeichert, auch fehlgeschlagene Versuche zählen. Standardmäßig werden Vorhersagen beim Öffnen bis zu 45 Minuten aus dem Cache wiederverwendet; manuelle Abrufe und erneute Abrufversuche für dieselbe Vorhersage sind frühestens nach 15 Minuten möglich. Optionaler automatischer Abruf: 30, 60 oder 120 Minuten bei sichtbarer App. HTTP 429/503 führen zu einer Pause von mindestens 15/5 Minuten, bei längerer gültiger Retry-After-Angabe entsprechend länger. Bei Überschreitung der lokalen Grenze wird nicht abgefragt; vorhandene Cache-Daten können angezeigt werden.
+Eine Wetterabfrage mit den derzeit 14 Variableneinträgen reserviert vorsorglich zwei Einheiten. Eine Ortssuche reserviert eine Einheit. Vor dem Netzwerkzugriff wird die Reservierung lokal gespeichert, auch fehlgeschlagene Versuche zählen. Standardmäßig werden Vorhersagen beim Öffnen bis zu 45 Minuten aus dem Cache wiederverwendet; manuelle Abrufe und erneute Abrufversuche für dieselbe Vorhersage sind frühestens nach 15 Minuten möglich. Optionaler automatischer Abruf: 30, 60 oder 120 Minuten bei sichtbarer App. HTTP 429/503 führen zu einer Pause von mindestens 15/5 Minuten, bei längerer gültiger Retry-After-Angabe entsprechend länger. Bei Überschreitung der lokalen Grenze wird nicht abgefragt; vorhandene Cache-Daten können angezeigt werden.
 
 In **Einstellungen → Wetter und Pendeln** siehst du die Zahl versuchter HTTP-Anfragen im gleitenden Minuten-, Stunden- und 24-Stunden-Fenster. Zusätzlich werden die Rate-Limit-Header der letzten Wetter- oder Ortssuchantwort angezeigt, sofern vorhanden: X-RateLimit-Limit, X-RateLimit-Remaining, X-RateLimit-Reset, Retry-After und X-RateLimit-Window. Fehlende Angaben werden nicht geschätzt. Die Anzeige liest ausschließlich lokale Daten und löst keine Anfrage aus. Abfragezeitpunkte, Einheiten, ein SHA-256-Schlüssel der Vorhersage-URL mit letztem Abrufzeitpunkt (für die Abrufpause) und die Antwort-Header-Metadaten liegen im app-privaten Speicher, nicht im verschlüsselten Nutzdaten-Cache; sie werden nicht an Dritte geschickt. Zähler und Abrufpausen bleiben beim Neustart und bei Cache-Löschung erhalten.
 
 Open-Meteo bestätigte am 31.12.2026 die grundsätzliche Eignung des beschriebenen Projekts für die kostenlose nichtkommerzielle API und die anwendungsweite Begrenzung neben IP-basierten Grenzen (auch 300.000 Aufrufe/Monat). Lokale Zähler und eine einzelne Serverantwort garantieren keinen gemeinsamen Restverbrauch aller Installationen. Siehe [Nutzungsbedingungen](https://open-meteo.com/en/terms) und [Preise](https://open-meteo.com/en/pricing).
 
 ## Privacy – in plain language
+
+“Agree and continue” stores your choice locally until you clear app data or uninstall DailCo. “Close app” exits. Automatic requests start only after confirmation. The Bitcoin module is enabled on a fresh install and may contact Kraken immediately. Disable individual modules in Settings. Collapsing a tile does not stop requests. Weather and commute share the first weather source. This version has no separate reset for the combined choice.
 
 DailCo is designed to provide useful daily information without unnecessary personal-data collection. No DailCo/Google/OpenAI account is required, no integrated advertising, analytics or crash reporting, and no DailCo relay server. ChatGPT assists development; it is not integrated into the running application.
 
@@ -93,7 +99,7 @@ Unencrypted ordinary settings JSON includes settings, local lists, notes and sou
 
 ### Weather usage
 
-The free hosted Open-Meteo API is intended for non-commercial use; weather data are [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) and attributed with a licence link. GeoNames supplies location data via Open-Meteo. DailCo implements a local 90% safety margin for rolling 60-second, 60-minute and 24-hour windows: 540, 4,500 and 9,000 units. The current forecast (13 variable entries) reserves two units conservatively; place search reserves one. Attempts are recorded before network access, including failures. By default, opening the app reuses forecasts up to 45 minutes old; manual and repeated forecast attempts are at least 15 minutes apart per forecast. Optional foreground polling: 30, 60 or 120 minutes. HTTP 429/503 trigger at least 15/5 minutes of backoff respectively, or longer if indicated by Retry-After. Requests stop when the local budget is exhausted; cached values may still be shown.
+The free hosted Open-Meteo API is intended for non-commercial use; weather data are [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) and attributed with a licence link. GeoNames supplies location data via Open-Meteo. DailCo implements a local 90% safety margin for rolling 60-second, 60-minute and 24-hour windows: 540, 4,500 and 9,000 units. The current forecast (14 variable entries) reserves two units conservatively; place search reserves one. Attempts are recorded before network access, including failures. By default, opening the app reuses forecasts up to 45 minutes old; manual and repeated forecast attempts are at least 15 minutes apart per forecast. Optional foreground polling: 30, 60 or 120 minutes. HTTP 429/503 trigger at least 15/5 minutes of backoff respectively, or longer if indicated by Retry-After. Requests stop when the local budget is exhausted; cached values may still be shown.
 
 **Settings → Weather and commute** shows attempted HTTP requests in rolling minute, hour and 24-hour windows, plus the last forecast or geocoding response's X-RateLimit-Limit, X-RateLimit-Remaining, X-RateLimit-Reset, Retry-After and X-RateLimit-Window when available. Missing values are not estimated; viewing these values makes no network request. Request timestamps, units, a SHA-256 digest of the forecast URL and its last attempt time (for the cooldown), and response-header metadata are kept in app-private storage outside the encrypted payload cache; they are not sent to third parties. Counters and cooldowns survive restarts and clearing the cache.
 

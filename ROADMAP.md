@@ -4,7 +4,7 @@
 
 Hier sammeln wir Ideen und verfolgen die Arbeit an jeder Version bis zur Veröffentlichung. Die Reihenfolge der Vorhaben legt keine Priorität fest.
 
-## Version 0.9.6
+## Version 0.9.6 – Vorabversion
 
 | Vorhaben | Status |
 | --- | --- |
@@ -61,7 +61,7 @@ Die Vorhersage für sieben Tage orientiert sich an Breezy Weather und erscheint 
 
 ### Rechtliche Hinweise und Erststartdialog
 
-Die rechtliche Prüfung ist noch offen. Die gemeinsame Besprechung ist für den 7. Januar 2027 vorgemerkt. Eine pauschale AGB-Bestätigung ist bisher nicht vorgesehen.
+Die erste Prüfung ist dokumentiert. Die rechtliche Klärung bleibt offen. Eine pauschale AGB-Bestätigung ist bisher nicht vorgesehen.
 
 - [x] Vor dem ersten automatischen Online-Abruf erscheint der Willkommensdialog. „Einverstanden und weiter“ speichert die Entscheidung auf dem Gerät. „App schließen“ beendet den Start ohne Zustimmung.
 - [x] Unter „Einstellungen → Über die App“ lassen sich die Hinweise erneut lesen.
@@ -69,14 +69,14 @@ Die rechtliche Prüfung ist noch offen. Die gemeinsame Besprechung ist für den 
 - [x] Den GPL-3.0-Lizenzhinweis beibehalten.
 - [x] Auf externe Datenanbieter hinweisen.
 - [x] Auf mögliche Ungenauigkeiten der angezeigten Informationen hinweisen.
-- [ ] Prüfen, ob eine Anbieterkennzeichnung (Impressum) erforderlich ist.
+- [ ] Die offene Anbieterkennzeichnung wird unter Version 0.9.7 weiterverfolgt.
 - [ ] Prüfen, ob und wofür Einwilligungen erforderlich sind.
 
 ### Tests und Veröffentlichung
 
 - [ ] Die einzelnen Vorhaben anhand der jeweiligen Checklisten prüfen und offene Fehler dokumentieren.
 - [ ] Deutsche und englische Oberfläche prüfen.
-- [ ] Versionsangaben, Dokumentation und [Changelog](CHANGELOG.md) mit dem tatsächlichen Funktionsumfang abgleichen.
+- [x] Versionsangaben, Dokumentation und [Changelog](CHANGELOG.md) mit dem tatsächlichen Funktionsumfang abgleichen.
 - [ ] Release-APK bauen, Signatur und Update von 0.9.5 prüfen.
 - [ ] Nach Freigabe auf GitHub veröffentlichen und die abgeschlossenen Vorhaben in der Roadmap kennzeichnen.
 
@@ -85,6 +85,13 @@ Die rechtliche Prüfung ist noch offen. Die gemeinsame Besprechung ist für den 
 | Vorhaben | Status |
 | --- | --- |
 | [Gmail](#gmail) | 📋 Vorgemerkt |
+| [Impressum](#impressum) | 📋 Vorgemerkt |
+
+### Impressum
+
+- [ ] Kennzeichnung für die öffentliche Projektseite und die App getrennt klären. Die Verschiebung der Entscheidung ändert keine bestehenden Pflichten.
+- [ ] Eine geeignete Zustellanschrift prüfen, unter anderem die Konditionen und Zustellungsvollmacht von flexdienst. Es ist noch kein Dienst ausgewählt.
+- [ ] Anbieterangaben nach Freigabe auf GitHub und in der App zugänglich machen.
 
 ### Gmail
 
