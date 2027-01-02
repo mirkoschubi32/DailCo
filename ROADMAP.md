@@ -6,6 +6,8 @@ Hier sammeln wir Ideen und verfolgen die Arbeit an jeder Version bis zur Veröff
 
 ## Version 0.9.6 – Vorabversion
 
+[GitHub-Release v0.9.6](https://github.com/mirkoschubi32/DailCo/releases/tag/v0.9.6) · 02.01.2027 · Versionscode 16
+
 | Vorhaben | Status |
 | --- | --- |
 | [Einkaufsliste](#einkaufsliste) | 🧪 In der Testphase |
@@ -77,8 +79,9 @@ Die erste Prüfung ist dokumentiert. Die rechtliche Klärung bleibt offen. Eine 
 - [ ] Die einzelnen Vorhaben anhand der jeweiligen Checklisten prüfen und offene Fehler dokumentieren.
 - [ ] Deutsche und englische Oberfläche prüfen.
 - [x] Versionsangaben, Dokumentation und [Changelog](CHANGELOG.md) mit dem tatsächlichen Funktionsumfang abgleichen.
-- [ ] Release-APK bauen, Signatur und Update von 0.9.5 prüfen.
-- [ ] Nach Freigabe auf GitHub veröffentlichen und die abgeschlossenen Vorhaben in der Roadmap kennzeichnen.
+- [x] Release-APK signiert, Zertifikat mit 0.9.5 abgeglichen und Update auf einem separaten Emulator bis zum Startdialog geprüft. Alle 85 Unit-Tests bestanden.
+- [ ] Übernahme persönlicher Daten auf einem realen Gerät überprüfen.
+- [x] Signierte APK und SHA-256-Prüfsumme als Vorabversion veröffentlicht und Download bytegenau geprüft.
 
 ## Version 0.9.7
 
